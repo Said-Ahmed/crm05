@@ -1,0 +1,401 @@
+# Модель данных PostgreSQL
+
+**Версия:** 1.0  
+**СУБД:** PostgreSQL  
+**ORM:** SQLAlchemy 2  
+**Миграции:** Alembic
+
+Этот документ — согласованная логическая модель. Физические имена столбцов и ограничения должны соответствовать ему. Любые изменения выполнять отдельными миграциями Alembic.
+
+## 1. Общие правила
+
+- Первичные ключи основных сущностей — UUID.
+- Время создания/изменения — `TIMESTAMPTZ`, хранить в UTC.
+- Денежные значения — `NUMERIC(15,2)`; количество — `NUMERIC(15,3)`.
+- Валюта — `CHAR(3)` или `VARCHAR(3)`, код ISO 4217; default `RUB`.
+- Пароли хранить только как Argon2id hash.
+- Для важных сущностей использовать `archived_at`/`deleted_at` вместо физического удаления.
+- Внешние ключи и уникальность задавать в PostgreSQL, а не только в Python.
+- Списки всегда отдавать с пагинацией.
+- Использовать индексы по FK и частым фильтрам.
+
+## 2. Сущности и связи — обзор
+
+```text
+users 1---N deals (owner_user_id)
+users 1---N documents (uploaded_by)
+users 1---N invoices (created_by)
+
+clients 1---N contacts
+clients 1---N deals
+clients 1---N documents
+clients 1---N contracts
+clients 1---N invoices
+
+deal_stages 1---N deals
+deals 1---N deal_stage_history
+deals 1---N documents
+deals 1---N contracts
+deals 1---N invoices
+
+contracts 1---1 documents (contract file)
+contracts N---M invoices (contract_invoice_links)
+invoices 1---N invoice_items
+invoices 1---0..1 documents (generated invoice PDF)
+
+users 1---N audit_logs
+```
+
+## 3. Таблицы
+
+### 3.1 `users`
+
+| Поле | Тип | Ограничения |
+|---|---|---|
+| id | UUID | PK |
+| email | VARCHAR(320) | NOT NULL, UNIQUE |
+| password_hash | TEXT | NOT NULL |
+| full_name | VARCHAR(200) | NOT NULL |
+| role | VARCHAR(20) | NOT NULL, CHECK: admin/manager/sales |
+| is_active | BOOLEAN | NOT NULL DEFAULT TRUE |
+| last_login_at | TIMESTAMPTZ | NULL |
+| created_at | TIMESTAMPTZ | NOT NULL |
+| updated_at | TIMESTAMPTZ | NOT NULL |
+
+Индексы: unique lower(email) желательно через функциональный unique index, индекс `is_active` при необходимости. Удаление пользователей с историческими действиями — блокировка, не физическое удаление.
+
+### 3.2 `user_sessions` (если используется серверное хранение сессий)
+
+| Поле | Тип | Ограничения |
+|---|---|---|
+| id | UUID | PK |
+| user_id | UUID | FK users.id, NOT NULL, ON DELETE CASCADE |
+| session_token_hash | TEXT | NOT NULL, UNIQUE |
+| expires_at | TIMESTAMPTZ | NOT NULL |
+| created_at | TIMESTAMPTZ | NOT NULL |
+| revoked_at | TIMESTAMPTZ | NULL |
+| user_agent | TEXT | NULL |
+| ip_address | INET | NULL |
+
+Хранить только хеш идентификатора сессии, не секретное значение в открытом виде.
+
+### 3.3 `company_settings`
+
+Одна строка настроек компании в MVP. Обеспечить singleton (например, ограничением `id = 1`).
+
+| Поле | Тип | Ограничения |
+|---|---|---|
+| id | SMALLINT | PK, CHECK id=1 |
+| company_name | VARCHAR(200) | NOT NULL |
+| legal_name | VARCHAR(250) | NULL |
+| tax_id | VARCHAR(100) | NULL |
+| address | TEXT | NULL |
+| phone | VARCHAR(50) | NULL |
+| email | VARCHAR(320) | NULL |
+| default_currency | CHAR(3) | NOT NULL DEFAULT 'RUB' |
+| timezone | VARCHAR(64) | NOT NULL, настраиваемая IANA timezone |
+| invoice_prefix | VARCHAR(30) | NOT NULL DEFAULT 'INV' |
+| created_at | TIMESTAMPTZ | NOT NULL |
+| updated_at | TIMESTAMPTZ | NOT NULL |
+
+Реквизиты компании используются в PDF-счетах. Изменение реквизитов не меняет уже выставленные счета.
+
+### 3.4 `clients`
+
+Клиент — компания или физическое лицо. Это единая таблица, чтобы сделки, счета и документы могли ссылаться на общий тип клиента.
+
+| Поле | Тип | Ограничения |
+|---|---|---|
+| id | UUID | PK |
+| client_type | VARCHAR(20) | NOT NULL, CHECK company/individual |
+| display_name | VARCHAR(250) | NOT NULL |
+| company_name | VARCHAR(250) | NULL |
+| first_name | VARCHAR(120) | NULL |
+| last_name | VARCHAR(120) | NULL |
+| legal_name | VARCHAR(250) | NULL |
+| tax_id | VARCHAR(100) | NULL |
+| phone | VARCHAR(50) | NULL |
+| email | VARCHAR(320) | NULL |
+| city | VARCHAR(120) | NULL |
+| address | TEXT | NULL |
+| status | VARCHAR(20) | NOT NULL DEFAULT 'potential' |
+| notes | TEXT | NULL |
+| created_by | UUID | FK users.id, NOT NULL |
+| created_at | TIMESTAMPTZ | NOT NULL |
+| updated_at | TIMESTAMPTZ | NOT NULL |
+| archived_at | TIMESTAMPTZ | NULL |
+
+Статусы: `potential`, `active`, `regular`, `inactive`, `archived`. При архивировании согласованно выставлять `status='archived'` и `archived_at`.
+
+CHECK-правила: для `company` требуется `company_name` или `display_name`; для `individual` требуется имя/фамилия или `display_name`. Не добавлять website, country или owner/manager field.
+
+Индексы: `display_name`, `client_type`, `status`, `tax_id`, `phone`, `email`; для поиска по имени можно использовать trigram/ILIKE после оценки необходимости.
+
+### 3.5 `contacts`
+
+| Поле | Тип | Ограничения |
+|---|---|---|
+| id | UUID | PK |
+| client_id | UUID | FK clients.id, NULL допустим |
+| first_name | VARCHAR(120) | NOT NULL |
+| last_name | VARCHAR(120) | NULL |
+| position | VARCHAR(150) | NULL |
+| phone | VARCHAR(50) | NULL |
+| email | VARCHAR(320) | NULL |
+| is_primary | BOOLEAN | NOT NULL DEFAULT FALSE |
+| created_at | TIMESTAMPTZ | NOT NULL |
+| updated_at | TIMESTAMPTZ | NOT NULL |
+| archived_at | TIMESTAMPTZ | NULL |
+
+Ограничить максимум одного активного основного контакта на клиента частичным unique index по `client_id WHERE is_primary AND archived_at IS NULL`. Для физлица основные телефон/email можно хранить на `clients`; контакты используются для дополнительных представителей.
+
+### 3.6 `deal_stages`
+
+| Поле | Тип | Ограничения |
+|---|---|---|
+| id | UUID | PK |
+| code | VARCHAR(50) | UNIQUE, NOT NULL |
+| name | VARCHAR(120) | NOT NULL |
+| position | INTEGER | NOT NULL |
+| is_active | BOOLEAN | NOT NULL DEFAULT TRUE |
+| is_won | BOOLEAN | NOT NULL DEFAULT FALSE |
+| is_lost | BOOLEAN | NOT NULL DEFAULT FALSE |
+| is_system | BOOLEAN | NOT NULL DEFAULT FALSE |
+| created_at | TIMESTAMPTZ | NOT NULL |
+| updated_at | TIMESTAMPTZ | NOT NULL |
+
+Ограничения: `NOT (is_won AND is_lost)`; в начальном наборе только одна запись `is_won=true` и одна `is_lost=true`. Уникальные частичные индексы обеспечить по одному активному terminal stage каждого типа. В приложении terminal flags нельзя менять у системных стадий. Начальные коды: `new`, `negotiation`, `commercial_offer`, `won`, `lost`.
+
+Seed должен быть идемпотентным и создавать этапы именно в следующем порядке: Новая сделка, Переговоры, Коммерческое предложение, Успешно закрыта, Проиграна.
+
+### 3.7 `deals`
+
+| Поле | Тип | Ограничения |
+|---|---|---|
+| id | UUID | PK |
+| title | VARCHAR(250) | NOT NULL |
+| client_id | UUID | FK clients.id, NOT NULL |
+| contact_id | UUID | FK contacts.id, NULL |
+| owner_user_id | UUID | FK users.id, NOT NULL |
+| stage_id | UUID | FK deal_stages.id, NOT NULL |
+| amount | NUMERIC(15,2) | NOT NULL DEFAULT 0, CHECK >= 0 |
+| currency | CHAR(3) | NOT NULL DEFAULT 'RUB' |
+| expected_close_date | DATE | NULL |
+| closed_at | TIMESTAMPTZ | NULL |
+| lost_reason | TEXT | NULL |
+| description | TEXT | NULL |
+| created_by | UUID | FK users.id, NOT NULL |
+| created_at | TIMESTAMPTZ | NOT NULL |
+| updated_at | TIMESTAMPTZ | NOT NULL |
+| archived_at | TIMESTAMPTZ | NULL |
+
+Не создавать `probability`. Уникальность валюты/суммы не связана с валютной конвертацией. Проверять в сервисе, что `contact_id`, если указан, относится к тому же клиенту. При переходе в stage с `is_lost=true` требовать `lost_reason`. `closed_at` выставляется/очищается по бизнес-правилам с аудитом.
+
+Индексы: `client_id`, `owner_user_id`, `stage_id`, `expected_close_date`, `created_at`, составные индексы для часто используемых фильтров.
+
+### 3.8 `deal_stage_history`
+
+| Поле | Тип | Ограничения |
+|---|---|---|
+| id | UUID | PK |
+| deal_id | UUID | FK deals.id, NOT NULL |
+| previous_stage_id | UUID | FK deal_stages.id, NULL |
+| new_stage_id | UUID | FK deal_stages.id, NOT NULL |
+| changed_by | UUID | FK users.id, NOT NULL |
+| reason | TEXT | NULL |
+| changed_at | TIMESTAMPTZ | NOT NULL |
+
+Добавлять запись при каждом реальном переходе этапа. Историю нельзя редактировать обычным пользователям.
+
+### 3.9 `documents`
+
+Таблица метаданных всех файлов. Бинарные данные хранятся вне PostgreSQL.
+
+| Поле | Тип | Ограничения |
+|---|---|---|
+| id | UUID | PK |
+| document_type | VARCHAR(30) | NOT NULL: contract/invoice/commercial_offer |
+| title | VARCHAR(250) | NOT NULL |
+| original_filename | VARCHAR(255) | NOT NULL |
+| storage_key | TEXT | NOT NULL, UNIQUE |
+| content_type | VARCHAR(150) | NOT NULL |
+| size_bytes | BIGINT | NOT NULL, CHECK >= 0 |
+| client_id | UUID | FK clients.id, NULL |
+| deal_id | UUID | FK deals.id, NULL |
+| invoice_id | UUID | FK invoices.id, NULL, UNIQUE |
+| uploaded_by | UUID | FK users.id, NOT NULL |
+| created_at | TIMESTAMPTZ | NOT NULL |
+| archived_at | TIMESTAMPTZ | NULL |
+
+Правила по типам:
+
+- `contract`: должен иметь строку в `contracts`, которая ссылается на этот документ;
+- `commercial_offer`: может быть связан с клиентом и/или сделкой;
+- `invoice`: создаётся системой при выставлении счёта, связан с одним счётом через `invoice_id`; ручную загрузку документа типа invoice запретить.
+
+FK `invoice_id` создаётся после таблицы invoices либо через отдельную миграцию с добавлением constraint, чтобы разрешить циклическую последовательность создания схемы. Не допускать больше одного актуального PDF-документа на счёт; при перевыставлении (которого в MVP нет) потребуется отдельное версионирование.
+
+### 3.10 `contracts`
+
+| Поле | Тип | Ограничения |
+|---|---|---|
+| id | UUID | PK |
+| document_id | UUID | FK documents.id, NOT NULL, UNIQUE |
+| contract_number | VARCHAR(100) | NULL |
+| contract_date | DATE | NULL |
+| valid_until | DATE | NULL |
+| client_id | UUID | FK clients.id, NOT NULL |
+| deal_id | UUID | FK deals.id, NULL |
+| created_by | UUID | FK users.id, NOT NULL |
+| created_at | TIMESTAMPTZ | NOT NULL |
+| updated_at | TIMESTAMPTZ | NOT NULL |
+| archived_at | TIMESTAMPTZ | NULL |
+
+`document_id` должен ссылаться на `documents.document_type='contract'`; проверка типа выполняется в сервисе (при необходимости дополнительным trigger). Клиент договора должен совпадать с клиентом сделки, если `deal_id` указан.
+
+### 3.11 `contract_invoice_links`
+
+| Поле | Тип | Ограничения |
+|---|---|---|
+| id | UUID | PK |
+| contract_id | UUID | FK contracts.id, NOT NULL |
+| invoice_id | UUID | FK invoices.id, NOT NULL |
+| created_by | UUID | FK users.id, NOT NULL |
+| created_at | TIMESTAMPTZ | NOT NULL |
+
+Unique constraint `(contract_id, invoice_id)`. Проверять в сервисе совместимость клиента договора и клиента счёта. Удаление строки удаляет только связь, не сам документ/счёт.
+
+### 3.12 `invoices`
+
+| Поле | Тип | Ограничения |
+|---|---|---|
+| id | UUID | PK |
+| invoice_number | VARCHAR(80) | NULL до выставления; UNIQUE |
+| client_id | UUID | FK clients.id, NOT NULL |
+| deal_id | UUID | FK deals.id, NULL |
+| status | VARCHAR(20) | NOT NULL DEFAULT 'draft'; draft/issued/paid/cancelled |
+| issue_date | DATE | NULL до выставления |
+| due_date | DATE | NULL |
+| paid_at | TIMESTAMPTZ | NULL |
+| currency | CHAR(3) | NOT NULL DEFAULT 'RUB' |
+| total | NUMERIC(15,2) | NOT NULL DEFAULT 0, CHECK >= 0 |
+| notes | TEXT | NULL |
+| billing_snapshot | JSONB | NULL до выставления |
+| created_by | UUID | FK users.id, NOT NULL |
+| issued_at | TIMESTAMPTZ | NULL |
+| created_at | TIMESTAMPTZ | NOT NULL |
+| updated_at | TIMESTAMPTZ | NOT NULL |
+| cancelled_at | TIMESTAMPTZ | NULL |
+
+`invoice_number` допускает NULL только для черновика; PostgreSQL UNIQUE допускает несколько NULL. При выставлении номер обязателен. После выставления запрещено менять client, deal, positions, total, currency, issue_date, billing_snapshot. Для исправления — отмена и новый счёт. Статус `overdue` вычисляется в API/UI, а не сохраняется: `status='issued' AND due_date < current_date` и `paid_at IS NULL`.
+
+Не создавать поля `tax_rate`, `subtotal`, `tax_total`. `currency` обязательна.
+
+### 3.13 `invoice_items`
+
+| Поле | Тип | Ограничения |
+|---|---|---|
+| id | UUID | PK |
+| invoice_id | UUID | FK invoices.id, NOT NULL |
+| description | VARCHAR(500) | NOT NULL |
+| quantity | NUMERIC(15,3) | NOT NULL, CHECK > 0 |
+| unit_price | NUMERIC(15,2) | NOT NULL, CHECK >= 0 |
+| line_total | NUMERIC(15,2) | NOT NULL, CHECK >= 0 |
+| position | INTEGER | NOT NULL DEFAULT 0 |
+
+Валюта наследуется от счёта. На выставленном счёте строки неизменяемы. `line_total` и `invoices.total` пересчитывает Backend в транзакции.
+
+### 3.14 `invoice_sequences`
+
+| Поле | Тип | Ограничения |
+|---|---|---|
+| id | UUID | PK |
+| prefix | VARCHAR(30) | NOT NULL |
+| year | SMALLINT | NOT NULL |
+| current_value | BIGINT | NOT NULL DEFAULT 0 |
+| updated_at | TIMESTAMPTZ | NOT NULL |
+
+Unique `(prefix, year)`. При выставлении счёта строка блокируется транзакционно. Формат номера настраивается, например `INV-2026-000001`. Не обещать непрерывную нумерацию при транзакциях, которые завершились ошибкой, если бизнес-правила/законодательство этого не требуют.
+
+### 3.15 `comments`
+
+| Поле | Тип | Ограничения |
+|---|---|---|
+| id | UUID | PK |
+| entity_type | VARCHAR(30) | NOT NULL |
+| entity_id | UUID | NOT NULL |
+| user_id | UUID | FK users.id, NOT NULL |
+| content | TEXT | NOT NULL |
+| created_at | TIMESTAMPTZ | NOT NULL |
+
+Полиморфная связь не имеет обычного FK на `entity_id`; поэтому допустимые `entity_type` и права проверяются сервисом. Не использовать для хранения системного аудита.
+
+### 3.16 `audit_logs`
+
+| Поле | Тип | Ограничения |
+|---|---|---|
+| id | UUID | PK |
+| user_id | UUID | FK users.id, NULL для системных операций |
+| action | VARCHAR(80) | NOT NULL |
+| entity_type | VARCHAR(40) | NOT NULL |
+| entity_id | UUID | NULL для глобальных событий |
+| old_values | JSONB | NULL |
+| new_values | JSONB | NULL |
+| metadata | JSONB | NULL |
+| created_at | TIMESTAMPTZ | NOT NULL |
+
+Журнал append-only на уровне приложения: API редактирования/удаления не предоставлять. Для критических операций запись аудита включать в транзакцию или использовать надёжный transactional pattern.
+
+## 4. Валютный справочник
+
+Хранить валюту как ISO 4217 code. Поддерживаемый набор должен быть централизован в конфигурации/справочнике приложения и выдаваться через `GET /api/v1/currencies`. Начальное значение — RUB; в интерфейсе показывать символ и код. Список разрешённых валют можно расширять. Все входные значения проверять на Backend.
+
+## 5. Seed-данные
+
+Первоначальный seed должен идемпотентно создать:
+
+- пять системных этапов сделок с кодами `new`, `negotiation`, `commercial_offer`, `won`, `lost` и указанными в SPECIFICATION русскими названиями;
+- единственную запись `company_settings` с `default_currency='RUB'` и требуемыми начальными настройками;
+- первого администратора — через безопасную CLI-команду или переменные окружения, не через захардкоженный пароль.
+
+Не создавать заранее общие учётные записи с известным паролем.
+
+## 6. Индексы и ограничения
+
+Минимально предусмотреть индексы:
+
+- `clients(display_name)`, `clients(status)`, `clients(client_type)`, `clients(tax_id)`;
+- `contacts(client_id)`;
+- `deals(owner_user_id, stage_id)`, `deals(client_id)`, `deals(expected_close_date)`, `deals(created_at)`;
+- `deal_stage_history(deal_id, changed_at)`;
+- `documents(client_id)`, `documents(deal_id)`, `documents(document_type)`, `documents(invoice_id)`;
+- `contracts(client_id)`, `contracts(deal_id)`;
+- `contract_invoice_links(invoice_id)`, unique `(contract_id, invoice_id)`;
+- `invoices(client_id)`, `invoices(deal_id)`, `invoices(status, due_date)`, unique `invoice_number`;
+- `invoice_items(invoice_id, position)`;
+- `audit_logs(entity_type, entity_id, created_at)`, `audit_logs(user_id, created_at)`.
+
+Окончательный набор индексов проверять по запросам приложения и `EXPLAIN ANALYZE`; не добавлять индексы без пользы.
+
+## 7. Порядок миграций
+
+Рекомендуемый порядок создания:
+
+1. users;
+2. company_settings;
+3. clients;
+4. contacts;
+5. deal_stages;
+6. deals;
+7. deal_stage_history;
+8. invoices;
+9. invoice_items;
+10. invoice_sequences;
+11. documents (с nullable invoice_id после создания invoices, или добавить FK отдельной миграцией);
+12. contracts;
+13. contract_invoice_links;
+14. comments;
+15. audit_logs;
+16. user_sessions, если используется server-side sessions.
+
+При необходимости циклических FK создавай таблицы сначала без соответствующего FK, затем добавляй constraint отдельной Alembic-операцией.

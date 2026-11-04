@@ -1,0 +1,243 @@
+# Архитектура CRM
+
+**Версия:** 1.0  
+**Стиль:** модульный монолит  
+**Основной принцип:** один Backend, одна PostgreSQL, отдельные функциональные модули и единый REST API.
+
+## 1. Архитектурное решение
+
+Для внутренней CRM на 5–20 пользователей используется модульный монолит. Микросервисы, брокер сообщений и сложная распределённая инфраструктура на старте не нужны.
+
+Компоненты:
+
+- React SPA — пользовательский интерфейс;
+- FastAPI — REST API и бизнес-логика;
+- PostgreSQL — транзакционные данные;
+- SQLAlchemy 2 — ORM;
+- Alembic — миграции;
+- файловое хранилище — исходные файлы и PDF;
+- Nginx — reverse proxy и раздача production-сборки;
+- Docker Compose — запуск окружения.
+
+Redis и Celery не обязательны для MVP. Добавлять их только при возникновении реальной потребности в фоновых задачах.
+
+## 2. Общая схема
+
+```text
+Пользователь / браузер
+        |
+        v
+React + Vite (SPA)
+        |
+        | HTTPS / REST JSON / multipart upload
+        v
+Nginx (production reverse proxy)
+        |
+        v
+FastAPI /api/v1
+        |
+        +--> Auth & Permissions
+        +--> Users & Settings
+        +--> Clients & Contacts
+        +--> Deals & Deal Stages
+        +--> Documents & Contracts
+        +--> Invoices
+        +--> Dashboard & Audit
+        |
+        +--> Service layer
+        |       |
+        |       v
+        |   Repository / SQLAlchemy
+        |       |
+        |       v
+        |   PostgreSQL
+        |
+        +--> File Storage Adapter
+                |
+                v
+          Local volume (dev) / private S3 (production)
+```
+
+## 3. Структура репозитория
+
+```text
+crm/
+├── AGENTS.md
+├── README.md
+├── CHANGELOG.md
+├── .gitignore
+├── .env.example
+├── docker-compose.yml
+├── docs/
+│   ├── SPECIFICATION.md
+│   ├── ARCHITECTURE.md
+│   ├── DATABASE.md
+│   ├── API.md
+│   └── DEVELOPMENT_PLAN.md
+├── backend/
+│   ├── app/
+│   │   ├── main.py
+│   │   ├── core/
+│   │   │   ├── config.py
+│   │   │   ├── database.py
+│   │   │   ├── security.py
+│   │   │   ├── permissions.py
+│   │   │   ├── logging.py
+│   │   │   └── exceptions.py
+│   │   ├── api/v1/
+│   │   │   ├── router.py
+│   │   │   └── endpoints/
+│   │   ├── modules/
+│   │   │   ├── auth/
+│   │   │   ├── users/
+│   │   │   ├── settings/
+│   │   │   ├── clients/
+│   │   │   ├── deals/
+│   │   │   ├── documents/
+│   │   │   ├── contracts/
+│   │   │   ├── invoices/
+│   │   │   ├── dashboard/
+│   │   │   └── audit/
+│   │   └── shared/
+│   ├── migrations/
+│   ├── tests/
+│   ├── alembic.ini
+│   ├── pyproject.toml
+│   └── Dockerfile
+├── frontend/
+│   ├── src/
+│   │   ├── app/
+│   │   ├── assets/
+│   │   ├── components/
+│   │   ├── layouts/
+│   │   ├── modules/
+│   │   │   ├── auth/
+│   │   │   ├── dashboard/
+│   │   │   ├── clients/
+│   │   │   ├── deals/
+│   │   │   ├── documents/
+│   │   │   ├── contracts/
+│   │   │   ├── invoices/
+│   │   │   ├── users/
+│   │   │   └── settings/
+│   │   ├── services/
+│   │   ├── hooks/
+│   │   ├── utils/
+│   │   └── styles/
+│   ├── package.json
+│   ├── vite.config.js
+│   └── Dockerfile
+├── nginx/
+│   └── nginx.conf
+└── scripts/
+```
+
+Названия каталогов можно адаптировать, но функциональные границы и разделение ответственности сохранять.
+
+## 4. Backend: слои
+
+### API layer
+
+FastAPI routers принимают HTTP-запросы, проверяют параметры и вызывают сервисы. Здесь не должно быть сложной бизнес-логики или повторяющихся SQL-запросов.
+
+### Service layer
+
+Сервисы реализуют сценарии: создание клиента, перевод сделки на этап, выставление счёта, связь договора со счётом. Здесь проверяются бизнес-правила и организуются транзакции.
+
+### Repository / data access
+
+Репозитории инкапсулируют запросы SQLAlchemy. Для простых приложений допустимо не создавать искусственный repository для каждой модели, но SQL и правила выборки не должны размазываться по роутерам.
+
+### Models и schemas
+
+- SQLAlchemy models — структура таблиц и связи;
+- Pydantic schemas — входные и выходные DTO;
+- service — бизнес-правила;
+- router — HTTP-контракт.
+
+## 5. Frontend: структура
+
+- React Router — маршрутизация;
+- TanStack Query — серверное состояние, кэш и мутации;
+- React Hook Form + Zod — формы и валидация;
+- Material UI — базовые компоненты интерфейса;
+- Axios или fetch wrapper — единая настройка HTTP, cookies и ошибок.
+
+Функциональные модули не должны напрямую обращаться к базе данных или содержать серверные правила. Любые изменения данных отправляются через API.
+
+## 6. Аутентификация и безопасность
+
+Рекомендуемая схема — серверные сессии в cookie либо безопасная реализация access/refresh cookies. Cookies: `HttpOnly`, `Secure` в production, подходящий `SameSite`; для изменяющих запросов при cookie-аутентификации реализовать CSRF-защиту. Не хранить refresh-токены в `localStorage`.
+
+Backend должен:
+
+- проверять активность пользователя;
+- получать пользователя из проверенной сессии;
+- проверять роль;
+- проверять доступ к конкретной сделке/документу/счёту;
+- ограничивать частоту попыток входа;
+- хешировать пароли Argon2id;
+- не раскрывать внутренние пути файлов и stack trace в production.
+
+## 7. Транзакции и финансовая целостность
+
+Выставление счёта — транзакционный use case. Номер счёта выделяется с блокировкой строки последовательности (`SELECT ... FOR UPDATE` или эквивалент), фиксируются реквизиты и суммы, создаётся неизменяемая версия PDF и запись документа. Ошибка любого обязательного шага не должна оставлять счёт частично выставленным.
+
+Для денежных вычислений использовать Python `Decimal` и PostgreSQL `NUMERIC`. Округление должно быть единообразно определено и покрыто тестами. Не использовать двоичную плавающую точку.
+
+## 8. Файловое хранилище
+
+Создать интерфейс/адаптер хранения файлов. В разработке допускается private local volume. В production предпочтительно private S3-compatible storage или защищённый серверный volume с регулярным backup.
+
+Сохранять:
+
+- случайный storage key, не исходное имя как путь;
+- исходное имя файла отдельно;
+- MIME type;
+- размер;
+- автора и дату загрузки.
+
+Скачивание идёт через API после проверки доступа. Проверять расширение, MIME и сигнатуру/содержимое файла. Ограничить размер и имена; запретить path traversal.
+
+## 9. Время, валюта и локализация
+
+- PostgreSQL хранит timestamps в `TIMESTAMPTZ`.
+- Backend хранит/передаёт даты-время в UTC/ISO 8601.
+- Интерфейс показывает даты во временной зоне из настроек компании.
+- Валюта хранится ISO 4217, три символа.
+- Значение по умолчанию — RUB.
+- Для каждой суммы показывать её валюту.
+- Dashboard группирует суммы по валюте; FX-конвертация отсутствует.
+
+## 10. Конфигурация и окружения
+
+Разделить `development`, `test`, `production`. Все секреты передавать через environment variables/secret manager. `.env` не коммитить. `.env.example` содержит только безопасные имена и примерные несекретные значения.
+
+Минимальные переменные:
+
+- `APP_ENV`
+- `APP_SECRET_KEY`
+- `DATABASE_URL`
+- `FRONTEND_ORIGIN`
+- `COOKIE_SECURE`
+- `SESSION_TTL_MINUTES`
+- `COMPANY_TIMEZONE`
+- `DEFAULT_CURRENCY=RUB`
+- `FILE_STORAGE_BACKEND`
+- `LOCAL_STORAGE_PATH`
+- `MAX_UPLOAD_SIZE_BYTES`
+- параметры S3 при выборе S3-хранилища.
+
+## 11. Тестирование и качество
+
+Backend: pytest, тестовая PostgreSQL, тесты сервисов/API/permissions. Frontend: Vitest и React Testing Library. Сквозные критические сценарии можно покрывать Playwright.
+
+Минимум для каждого модуля: позитивный сценарий, валидация, отказ в доступе, отсутствие/неверная сущность, архивное/финальное состояние.
+
+## 12. Развёртывание
+
+Development: Docker Compose с frontend dev server, FastAPI и PostgreSQL. Production: Nginx, собранный React, FastAPI, PostgreSQL и приватное файловое хранилище. База и файлы должны иметь независимые резервные копии. Регулярно проверять восстановление.
+
+## 13. Принципы будущего расширения
+
+Новые модули (задачи, календарь, телефония, email, склад) добавлять отдельными пакетами/модулями, не превращая приложение в набор микросервисов без доказанной необходимости. Не реализовывать их в MVP.

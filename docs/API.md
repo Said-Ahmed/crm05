@@ -1,0 +1,276 @@
+# REST API CRM
+
+**Версия API:** `/api/v1/`  
+**Формат:** JSON, кроме загрузки/скачивания файлов  
+**Документация:** OpenAPI/Swagger генерируется FastAPI
+
+## 1. Общие правила
+
+- Все защищённые endpoints требуют действующую сессию.
+- Аутентификация использует secure HttpOnly cookies; для изменяющих запросов включена CSRF-защита.
+- Проверка ролей и доступа к записи выполняется на Backend.
+- UUID передаются в URL как строки.
+- Даты передаются ISO 8601; timestamps с часовым поясом, хранение UTC.
+- Списки поддерживают `page`, `page_size`, `sort_by`, `sort_order` и согласованные фильтры.
+- Максимальный `page_size` должен быть ограничен конфигурацией.
+- Денежные суммы передаются как десятичные строки, например `"1250.00"`, чтобы избежать потери точности JSON/JavaScript. Backend валидирует Decimal.
+- Валюта передаётся ISO 4217 кодом (`RUB`, `EUR`, `USD`).
+- Ошибки имеют единый формат.
+
+### Формат ошибки
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Проверьте переданные данные",
+    "details": [{"field": "email", "message": "Некорректный адрес"}]
+  }
+}
+```
+
+Рекомендуемые HTTP-статусы: 400 — бизнес-ошибка/невалидное действие; 401 — не авторизован; 403 — нет прав; 404 — ресурс не найден или недоступен; 409 — конфликт/дубликат/неподходящее состояние; 422 — ошибка схемы; 500 — внутренняя ошибка без раскрытия stack trace.
+
+## 2. Аутентификация
+
+| Метод | Endpoint | Назначение |
+|---|---|---|
+| POST | `/auth/login` | Вход; устанавливает session cookies |
+| POST | `/auth/logout` | Завершение сессии |
+| GET | `/auth/me` | Текущий пользователь и роль |
+| POST | `/auth/change-password` | Смена собственного пароля |
+| POST | `/auth/csrf` | Получение CSRF-токена, если выбран double-submit/synchronizer pattern |
+
+Сессию обновлять/продлевать по выбранной архитектуре. Не возвращать password hash или секреты.
+
+## 3. Пользователи (admin)
+
+| Метод | Endpoint | Назначение |
+|---|---|---|
+| GET | `/users` | Список пользователей |
+| POST | `/users` | Создать пользователя |
+| GET | `/users/{user_id}` | Карточка пользователя |
+| PATCH | `/users/{user_id}` | Изменить имя/email и разрешённые поля |
+| PATCH | `/users/{user_id}/role` | Назначить роль |
+| PATCH | `/users/{user_id}/status` | Активировать/заблокировать |
+| POST | `/users/{user_id}/reset-password` | Инициировать безопасный сброс/временный пароль |
+
+Доступ: только admin, за исключением `/auth/me` и смены собственного пароля.
+
+## 4. Настройки компании и валюты
+
+| Метод | Endpoint | Назначение |
+|---|---|---|
+| GET | `/settings/company` | Получить настройки компании |
+| PATCH | `/settings/company` | Обновить реквизиты, timezone, default_currency, invoice prefix |
+| GET | `/currencies` | Список разрешённых валют и отображаемых символов |
+
+Изменение настроек компании — admin. `default_currency` по умолчанию `RUB`. Валютный код проверяется на Backend.
+
+## 5. Клиенты
+
+### Клиенты
+
+| Метод | Endpoint | Назначение |
+|---|---|---|
+| GET | `/clients` | Список с поиском, фильтрами и пагинацией |
+| POST | `/clients` | Создать клиента |
+| GET | `/clients/{client_id}` | Карточка клиента |
+| PATCH | `/clients/{client_id}` | Изменить клиента |
+| POST | `/clients/{client_id}/archive` | Архивировать клиента |
+| GET | `/clients/{client_id}/contacts` | Контакты клиента |
+| GET | `/clients/{client_id}/deals` | Сделки, доступные текущему пользователю |
+| GET | `/clients/{client_id}/documents` | Документы с проверкой видимости |
+| GET | `/clients/{client_id}/contracts` | Договоры с проверкой видимости |
+| GET | `/clients/{client_id}/invoices` | Счета с проверкой видимости |
+| POST | `/clients/import` | Импорт CSV/XLSX (admin/manager; sales — только если разрешено политикой) |
+| GET | `/clients/export` | Экспорт доступных записей |
+
+Параметры списка: `q`, `client_type`, `status`, `page`, `page_size`, `sort_by`, `sort_order`.
+
+### Контактные лица
+
+| Метод | Endpoint | Назначение |
+|---|---|---|
+| GET | `/contacts` | Поиск контактов |
+| POST | `/contacts` | Создать контакт |
+| GET | `/contacts/{contact_id}` | Получить контакт |
+| PATCH | `/contacts/{contact_id}` | Изменить контакт |
+| POST | `/contacts/{contact_id}/archive` | Архивировать контакт |
+
+Backend проверяет, что контакт, выбранный в сделке, принадлежит тому же клиенту.
+
+## 6. Этапы сделок
+
+| Метод | Endpoint | Назначение |
+|---|---|---|
+| GET | `/deal-stages` | Получить активные этапы (admin может запросить и неактивные) |
+| POST | `/deal-stages` | Создать промежуточный этап (admin) |
+| PATCH | `/deal-stages/{stage_id}` | Переименовать/изменить свойства в пределах правил (admin) |
+| PATCH | `/deal-stages/reorder` | Изменить порядок (admin) |
+| POST | `/deal-stages/{stage_id}/activate` | Активировать (admin) |
+| POST | `/deal-stages/{stage_id}/deactivate` | Деактивировать при отсутствии сделок (admin) |
+
+Нельзя через API создавать вторые `is_won`/`is_lost` этапы, менять терминальные флаги или удалять системные конечные этапы. Операции администратора валидируются на Backend.
+
+## 7. Сделки
+
+| Метод | Endpoint | Назначение |
+|---|---|---|
+| GET | `/deals` | Список доступных сделок |
+| POST | `/deals` | Создать сделку |
+| GET | `/deals/{deal_id}` | Карточка сделки |
+| PATCH | `/deals/{deal_id}` | Изменить разрешённые поля |
+| PATCH | `/deals/{deal_id}/stage` | Перевести на другой этап |
+| GET | `/deals/{deal_id}/stage-history` | История этапов |
+| GET | `/deals/{deal_id}/documents` | Документы сделки |
+| GET | `/deals/{deal_id}/contracts` | Договоры сделки |
+| GET | `/deals/{deal_id}/invoices` | Счета сделки |
+| POST | `/deals/{deal_id}/comments` | Добавить комментарий |
+| GET | `/deals/{deal_id}/comments` | Получить комментарии |
+| POST | `/deals/{deal_id}/archive` | Архивировать сделку по правилам |
+
+Параметры списка: `q`, `client_id`, `owner_user_id`, `stage_id`, `currency`, `date_from`, `date_to`, `amount_min`, `amount_max`, `page`, `page_size`, `sort_by`, `sort_order`.
+
+При переводе в проигранный этап требуется `lost_reason`. Backend выставляет `closed_at` и записывает `deal_stage_history` и `audit_logs`. Для успешного закрытия аналогично фиксируется дата закрытия.
+
+### Пример создания сделки
+
+```json
+{
+  "title": "Поставка оборудования",
+  "client_id": "UUID",
+  "contact_id": "UUID",
+  "owner_user_id": "UUID",
+  "stage_id": "UUID",
+  "amount": "250000.00",
+  "currency": "RUB",
+  "expected_close_date": "2026-12-15",
+  "description": "Описание сделки"
+}
+```
+
+Если `currency` не передана, Backend использует `company_settings.default_currency`, первоначально RUB.
+
+## 8. Документы
+
+`document_type` допускает только `contract`, `commercial_offer`, `invoice`. Документы типа `invoice` создаются системой при выставлении счёта, обычная ручная загрузка такого типа запрещена.
+
+| Метод | Endpoint | Назначение |
+|---|---|---|
+| GET | `/documents` | Список документов, доступных пользователю |
+| POST | `/documents/upload` | Загрузка договора или коммерческого предложения (`multipart/form-data`) |
+| GET | `/documents/{document_id}` | Метаданные документа |
+| GET | `/documents/{document_id}/download` | Защищённое скачивание |
+| POST | `/documents/{document_id}/archive` | Архивирование документа |
+
+Параметры списка: `document_type`, `client_id`, `deal_id`, `created_from`, `created_to`, `page`, `page_size`.
+
+При загрузке требуется `document_type` (`contract` или `commercial_offer`), `title`, файл; `client_id` и `deal_id` необязательны, но должен быть хотя бы один контекст связи для рабочих документов. Для типа `contract` после загрузки создаётся запись договора через `/contracts`.
+
+## 9. Договоры
+
+| Метод | Endpoint | Назначение |
+|---|---|---|
+| GET | `/contracts` | Список договоров |
+| POST | `/contracts` | Создать карточку договора для загруженного document_id типа contract |
+| GET | `/contracts/{contract_id}` | Карточка договора |
+| PATCH | `/contracts/{contract_id}` | Изменить метаданные договора |
+| GET | `/contracts/{contract_id}/invoices` | Список связанных счетов |
+| POST | `/contracts/{contract_id}/invoices/{invoice_id}` | Связать договор со счётом |
+| DELETE | `/contracts/{contract_id}/invoices/{invoice_id}` | Удалить только связь |
+
+Тело `POST /contracts`:
+
+```json
+{
+  "document_id": "UUID",
+  "contract_number": "Д-2026-001",
+  "contract_date": "2026-11-03",
+  "valid_until": "2027-11-03",
+  "client_id": "UUID",
+  "deal_id": "UUID"
+}
+```
+
+Связи многие-ко-многим. Нельзя связать договор одного клиента со счётом другого клиента без явно утверждённого бизнес-исключения.
+
+## 10. Счета
+
+| Метод | Endpoint | Назначение |
+|---|---|---|
+| GET | `/invoices` | Список доступных счетов |
+| POST | `/invoices` | Создать черновик |
+| POST | `/invoices/from-deal/{deal_id}` | Создать черновик на основании сделки |
+| GET | `/invoices/{invoice_id}` | Карточка счёта |
+| PATCH | `/invoices/{invoice_id}` | Изменить черновик |
+| POST | `/invoices/{invoice_id}/issue` | Выставить счёт, присвоить номер и создать PDF |
+| GET | `/invoices/{invoice_id}/pdf` | Скачать PDF |
+| POST | `/invoices/{invoice_id}/mark-paid` | Отметить оплаченным (admin/manager) |
+| POST | `/invoices/{invoice_id}/cancel` | Отменить (admin/manager) |
+| GET | `/invoices/{invoice_id}/contracts` | Получить связанные договоры |
+
+Тело создания черновика:
+
+```json
+{
+  "client_id": "UUID",
+  "deal_id": "UUID",
+  "currency": "RUB",
+  "due_date": "2026-12-03",
+  "notes": "Условия оплаты",
+  "items": [
+    {
+      "description": "Услуга",
+      "quantity": "2.000",
+      "unit_price": "1500.00"
+    }
+  ]
+}
+```
+
+Правила:
+
+- Для ручного создания счёта валюта по умолчанию — default currency компании (RUB при первом запуске).
+- При создании из сделки валюта сделки копируется в счёт, если пользователь явно не выбрал другую допустимую валюту.
+- Валюта одна на весь счёт и его позиции.
+- Сервер самостоятельно рассчитывает `line_total` и `total`; значения, присланные клиентом как итоговые, не считаются достоверными.
+- Черновик можно редактировать.
+- Выставленный счёт нельзя менять; endpoint `PATCH` возвращает 409 для финансовых полей/позиций.
+- Выставление номера и создание PDF выполняются транзакционно/идемпотентно с защитой от повторного запроса.
+- После выставления запись `documents` создаётся с `document_type='invoice'` и `invoice_id`.
+- `overdue` вычисляется сервером: статус `issued`, срок оплаты прошёл, оплачено не было.
+
+## 11. Dashboard
+
+| Метод | Endpoint | Назначение |
+|---|---|---|
+| GET | `/dashboard/summary` | KPI клиентов, сделок и счетов |
+| GET | `/dashboard/deals-by-stage` | Количество и суммы сделок по этапам и валютам |
+| GET | `/dashboard/sales-by-users` | Показатели менеджеров (admin/manager) |
+| GET | `/dashboard/revenue` | Выигранные сделки/выставленные/оплаченные счета по периодам и валютам |
+| GET | `/dashboard/invoices` | Сводка счетов и просрочки |
+
+Параметры: `date_from`, `date_to`, `currency` (опционально). Суммы разных валют не суммировать.
+
+## 12. Аудит и комментарии
+
+| Метод | Endpoint | Назначение |
+|---|---|---|
+| GET | `/audit-logs` | Просмотр журнала (admin/manager по правилам) |
+| GET | `/clients/{client_id}/comments` | Комментарии клиента |
+| POST | `/clients/{client_id}/comments` | Добавить комментарий |
+
+Все важные операции создают audit record автоматически; пользователь не может прислать произвольные old/new values для аудита.
+
+## 13. Проверки API
+
+Для каждого endpoint покрыть:
+
+- успешный запрос с правильной ролью;
+- неавторизованный запрос;
+- запрещённую роль;
+- доступ к чужой сделке/документу/счёту;
+- несуществующий ID;
+- невалидные данные;
+- конфликт состояния (например, редактирование выставленного счёта).
