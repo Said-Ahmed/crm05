@@ -44,10 +44,10 @@
 - [x] **CRM-007** Создать `.gitignore` для Python, Node.js, IDE, локальных файлов и секретов.
 - [x] **CRM-008** Создать `.env.example` без секретных значений.
 - [x] **CRM-009** Создать и заполнить `AGENTS.md`.
-- [ ] **CRM-010** Создать начальный `docker-compose.yml`.
-- [ ] **CRM-011** Добавить контейнер PostgreSQL.
-- [ ] **CRM-012** Настроить volume для постоянного хранения данных PostgreSQL.
-- [ ] **CRM-013** Настроить передачу конфигурации через environment variables.
+- [x] **CRM-010** Создать начальный `docker-compose.yml`.
+- [x] **CRM-011** Добавить контейнер PostgreSQL.
+- [x] **CRM-012** Настроить volume для постоянного хранения данных PostgreSQL.
+- [x] **CRM-013** Настроить передачу конфигурации через environment variables.
 - [ ] **CRM-014** Создать React-приложение через Vite с JavaScript.
 - [ ] **CRM-015** Создать минимальное FastAPI-приложение.
 - [ ] **CRM-016** Проверить доступность Frontend, Backend и PostgreSQL.
