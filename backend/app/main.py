@@ -17,6 +17,7 @@ def create_app() -> FastAPI:
             {"name": "auth", "description": "Вход, обновление и отзыв cookie-сессий"},
             {"name": "users", "description": "Управление пользователями (admin)"},
             {"name": "clients", "description": "Общий каталог клиентов"},
+            {"name": "contacts", "description": "Контактные лица клиентов"},
         ],
     )
     register_handlers(application)

@@ -139,8 +139,8 @@ manager/sales получают 403; неавторизованный запро�
 Параметры списка: `q`, `client_type`, `status`, `page`, `page_size`, `sort_by`, `sort_order`.
 
 В CRM-058—CRM-062 реализованы POST/GET /clients, GET/PATCH /clients/{client_id}
-и POST /clients/{client_id}/archive. Связанные списки, импорт/экспорт и контакты —
-следующие задачи.
+и POST /clients/{client_id}/archive. Контакты реализованы в CRM-067—CRM-069;
+связанные бизнес-списки и импорт/экспорт — следующие задачи.
 
 POST принимает ClientCreate, возвращает 201/ClientMutationResponse; created_by
 назначается текущим пользователем. GET карточки возвращает 200/ClientResponse,
@@ -198,8 +198,8 @@ ClientMutationResponse добавляет duplicate_warning=null, если со�
 
 ### Контактные лица
 
-Схемы данных подготовлены в CRM-057; обработчики контактов реализуются
-в следующих задачах. ClientCreate требует client_type (company/individual) и
+Схемы данных подготовлены в CRM-057; API контактов реализован в CRM-067—CRM-069.
+ClientCreate требует client_type (company/individual) и
 display_name (1–250 символов). status по умолчанию potential; разрешены также
 active, regular, inactive. Остальные поля карточки опциональны и nullable:
 company_name/legal_name до 250, first_name/last_name/city до 120,
@@ -227,6 +227,37 @@ ClientResponse/ContactResponse включают UUID и серверные times
 | POST | `/contacts/{contact_id}/archive` | Архивировать контакт |
 
 Backend проверяет, что контакт, выбранный в сделке, принадлежит тому же клиенту.
+
+Контакты входят в общий каталог: создание, чтение и PATCH доступны admin,
+manager и sales, архивирование — admin/manager (политика архивирования клиентов).
+Изменения требуют cookie-сессию и X-CSRF-Token.
+POST /contacts принимает ContactCreate, возвращает 201/ContactResponse.
+GET /contacts/{id} и PATCH /contacts/{id} возвращают 200/ContactResponse.
+PATCH использует ContactUpdate; пропуск поля сохраняет его, null очищает
+nullable-поле. client_id=null отвязывает контакт без удаления.
+GET /contacts принимает page/page_size (1–100, не выше MAX_PAGE_SIZE),
+необязательные client_id и q (до 320 символов, подстрока без учёта регистра
+по имени/фамилии/телефону/email, LIKE-метасимволы экранируются).
+GET /clients/{id}/contacts принимает page/page_size.
+Оба списка включают архивные контакты, упорядочены created_at ASC, id ASC
+и возвращают items/total/page/page_size. Неизвестный client_id — 404.
+
+Назначение is_primary=true при создании/PATCH атомарно снимает признак
+с прежнего активного основного контакта того же клиента. При переносе
+основного контакта к другому клиенту прежний основной у получателя снимается;
+источник может остаться без основного. Для client_id=null уникальность
+основного не применяется. Автоматического выбора нового основного нет.
+POST /contacts/{id}/archive возвращает 200, ставит archived_at UTC и
+is_primary=false; повторный вызов не меняет дату и аудит.
+Архивные контакты читаются, PATCH возвращает 409/CONTACT_ARCHIVED.
+Создание/редактирование контакта у архивного клиента (включая перенос от него)
+возвращает 409/CLIENT_ARCHIVED; чтение и архивирование контакта разрешены.
+Неизвестный контакт/клиент — 404, неверные данные — 422, запрещённая роль —
+403, отсутствие сессии — 401. Состоявшиеся изменения и аудит атомарны;
+пустой PATCH или прежние значения не создают новых событий.
+
+Списки сделок, документов и счетов клиента (CRM-070—CRM-072) отложены владельцем
+до реализации соответствующих моделей; production-маршруты пока не добавлены.
 
 ## 6. Этапы сделок
 

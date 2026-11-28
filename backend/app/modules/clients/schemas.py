@@ -124,3 +124,10 @@ class ContactResponse(ContactFields):
     created_at: AwareDatetime
     updated_at: AwareDatetime
     archived_at: AwareDatetime | None
+
+
+class ContactList(BaseModel):
+    items: list[ContactResponse]
+    total: int
+    page: int
+    page_size: int

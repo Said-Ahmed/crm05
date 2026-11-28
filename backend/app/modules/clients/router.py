@@ -11,6 +11,8 @@ from app.modules.clients import service
 from app.modules.clients.schemas import ClientCreate, ClientList, ClientResponse, ClientUpdate
 from app.modules.clients.schemas import ClientMutationResponse, ClientSort, DuplicateCheckRequest, DuplicateMatches
 from app.modules.clients.models import ClientStatus, ClientType
+from app.modules.clients.schemas import ContactList
+from app.modules.clients import contact_service
 from app.modules.users.models import Role
 
 router = APIRouter(prefix="/clients", tags=["clients"])
@@ -44,6 +46,16 @@ def check_duplicates(payload: DuplicateCheckRequest, db: Session = Depends(get_d
 @router.get("/{client_id}", response_model=ClientResponse)
 def get_client(client_id: UUID, db: Session = Depends(get_db), actor=Depends(current_user)):
     return service.get_client(db, client_id, actor)
+
+
+@router.get("/{client_id}/contacts", response_model=ContactList)
+def client_contacts(client_id: UUID, page: int = Query(1, ge=1),
+                    page_size: int = Query(20, ge=1, le=100),
+                    db: Session = Depends(get_db), actor=Depends(current_user),
+                    settings: Settings = Depends(get_settings)):
+    if page_size > settings.max_page_size:
+        raise DomainError("VALIDATION_ERROR", "Превышен максимальный размер страницы", 422)
+    return contact_service.list_contacts(db, page, page_size, actor, client_id)
 
 
 @router.patch("/{client_id}", response_model=ClientMutationResponse, dependencies=[Depends(verify_csrf)])
