@@ -115,3 +115,25 @@ CLI дважды запросит пароль без отображения (12
 Не передавайте пароль в аргументах командной строки. Повторное создание первого
 admin запрещено; команда не меняет существующий пароль.
 Других пользователей создаёт admin через API /api/v1/users.
+
+### Импорт и экспорт клиентов
+
+Минимальный CSV (UTF-8):
+
+```csv
+client_type,display_name,email
+company,ООО Пример,info@example.com
+individual,Иван Петров,ivan@example.com
+```
+
+Импорт доступен admin/manager. С действующей сессией и CSRF-токеном:
+
+```sh
+curl -b /tmp/crm-cookies.txt -H "X-CSRF-Token: <token>" -F "file=@clients.csv;type=text/csv" "http://localhost:8000/api/v1/clients/import?dry_run=true"
+```
+
+Проверьте errors/warnings, затем повторите запрос с dry_run=false.
+При осознанном создании дубликатов добавьте allow_duplicates=true.
+HTTP 200 не означает запись: проверьте imported_count/can_import.
+Все роли могут скачать /api/v1/clients/export?format=csv или format=xlsx;
+поддерживаются те же фильтры, что в списке. Формат и лимиты — в docs/API.md.

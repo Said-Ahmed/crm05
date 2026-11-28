@@ -90,6 +90,33 @@ class ClientMutationResponse(ClientResponse):
     duplicate_warning: DuplicateMatches | None = None
 
 
+class ImportRowError(BaseModel):
+    row: int
+    field: str
+    message: str
+
+
+class ImportRowWarning(BaseModel):
+    row: int
+    existing: DuplicateMatches
+    file_rows: list[int]
+
+
+class ImportReport(BaseModel):
+    dry_run: bool
+    total_rows: int
+    valid_rows: int
+    imported_count: int
+    can_import: bool
+    requires_duplicate_confirmation: bool
+    errors: list[ImportRowError]
+    warnings: list[ImportRowWarning]
+
+
+class ClientImportRow(ClientCreate):
+    status: ClientStatus = ClientStatus.POTENTIAL
+
+
 class ContactFields(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     client_id: UUID | None = None

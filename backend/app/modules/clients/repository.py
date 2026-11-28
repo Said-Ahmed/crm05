@@ -1,6 +1,7 @@
 from sqlalchemy import func, select, or_
 from app.modules.audit.models import AuditLog
 from app.modules.clients.models import Client
+from app.modules.clients.duplicate_rules import normalize_duplicate_value
 
 
 def get_client(db, client_id, lock=False):
@@ -43,14 +44,12 @@ def duplicate_matches(db, fields, exclude_client_id=None):
         if value is None:
             continue
         column = getattr(Client, name)
+        normalized = normalize_duplicate_value(name, value)
         if name == "phone":
-            normalized = "".join(c for c in value if c in "0123456789")
             expression = func.regexp_replace(column, "[^0-9]", "", "g")
         elif name == "tax_id":
-            normalized = "".join(value.split()).lower()
             expression = func.lower(func.regexp_replace(column, r"\s+", "", "g"))
         else:
-            normalized = " ".join(value.split()).lower()
             expression = func.lower(func.trim(func.regexp_replace(column, r"\s+", " ", "g")))
         if normalized:
             expressions.append((name, expression == normalized))

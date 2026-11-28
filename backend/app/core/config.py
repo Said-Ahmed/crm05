@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     local_storage_path: str = "./storage"
     max_upload_size_bytes: PositiveInt = 10485760
     max_page_size: PositiveInt = 100
+    client_transfer_max_rows: PositiveInt = 1000
 
     @model_validator(mode="after")
     def production_cookies(self):

@@ -133,14 +133,14 @@ manager/sales получают 403; неавторизованный запро�
 | GET | `/clients/{client_id}/documents` | Документы с проверкой видимости |
 | GET | `/clients/{client_id}/contracts` | Договоры с проверкой видимости |
 | GET | `/clients/{client_id}/invoices` | Счета с проверкой видимости |
-| POST | `/clients/import` | Импорт CSV/XLSX (admin/manager; sales — только если разрешено политикой) |
+| POST | `/clients/import` | Импорт CSV/XLSX (только admin/manager) |
 | GET | `/clients/export` | Экспорт доступных записей |
 
 Параметры списка: `q`, `client_type`, `status`, `page`, `page_size`, `sort_by`, `sort_order`.
 
 В CRM-058—CRM-062 реализованы POST/GET /clients, GET/PATCH /clients/{client_id}
 и POST /clients/{client_id}/archive. Контакты реализованы в CRM-067—CRM-069;
-связанные бизнес-списки и импорт/экспорт — следующие задачи.
+связанные бизнес-списки отложены; импорт/экспорт реализованы в CRM-073—CRM-074.
 
 POST принимает ClientCreate, возвращает 201/ClientMutationResponse; created_by
 назначается текущим пользователем. GET карточки возвращает 200/ClientResponse,
@@ -196,7 +196,59 @@ ClientMutationResponse добавляет duplicate_warning=null, если со�
 неверный UUID/схема/пагинация — 422; без сессии — 401,
 без CSRF для изменения — 403/CSRF_FAILED.
 
-### Контактные лица
+### Импорт и экспорт клиентов
+
+POST /clients/import: multipart поле file, query dry_run=true (default),
+allow_duplicates=false (default). Требуются admin/manager, сессия и CSRF.
+Preview не сохраняет файл или карточки; для применения отправьте файл снова
+с dry_run=false. Файл всегда проверяется заново.
+Поддерживаются UTF-8 CSV с BOM или без него (запятая/точка с запятой) и XLSX
+с одним листом. MIME CSV: text/csv, application/csv, text/plain,
+application/vnd.ms-excel; XLSX — стандартный MIME XLSX.
+Имя и MIME проверяются вместе с содержимым. Формулы, макросы, внешние ссылки
+и XML-сущности XLSX не принимаются.
+
+Заголовок: обязательные client_type, display_name; опциональные company_name,
+first_name, last_name, legal_name, tax_id, phone, email, city, address, notes, status.
+Повторные/неизвестные/серверные колонки запрещены. Пустая ячейка — пропуск поля.
+Статус archived допустим в импорте admin/manager, archived_at задаётся текущим UTC.
+UUID, автор и timestamps всегда новые; существующие записи не обновляются.
+Номера и телефоны в XLSX следует хранить текстом, чтобы Excel заранее не удалил нули.
+
+Ответ 200/ImportReport: dry_run, total_rows, valid_rows, imported_count,
+can_import, requires_duplicate_confirmation, errors, warnings.
+errors: [{"row":3,"field":"email","message":"Некорректное значение"}].
+row — номер логической строки, начиная с заголовка 1.
+warnings: [{"row":3,"existing":{"items":[DuplicateCandidate],"total":1},"file_rows":[2]}].
+Совпадения проверяются в базе и среди предыдущих валидных строк файла по CRM-066.
+При ошибках запись всего пакета запрещена; при дубликатах нужно allow_duplicates=true.
+Заблокированное применение также возвращает 200, но can_import=false,
+imported_count=0. Успешное применение фиксирует все карточки и client.created
+одним commit. Повторное применение с allow_duplicates=true создаёт новые записи:
+автоматического объединения или идемпотентности нет.
+
+MAX_UPLOAD_SIZE_BYTES — размер файла (default 10 MiB);
+CLIENT_TRANSFER_MAX_ROWS — строки (default 1000, пустые учитываются в пределе
+чтения, но пропускаются при валидации). XLSX: до 1000 ZIP-элементов и
+20 MiB суммарного распакованного содержимого; ячейка CSV — до 20 MiB.
+400/INVALID_IMPORT_FILE — повреждённый/неподдерживаемый файл или лимит строк;
+413/UPLOAD_TOO_LARGE — лимит байтов; 422 — неверный multipart/query;
+401/403 — сессия/роль/CSRF. Значения ошибочных ячеек в сообщениях не повторяются.
+
+GET /clients/export?format=csv|xlsx (default csv) разрешён всем ролям.
+Фильтры и сортировка совпадают с GET /clients. Экспортируется вся доступная
+отфильтрованная выборка, включая архивные карточки, без пагинации.
+Ответ — файл с Content-Disposition и Cache-Control: no-store.
+Колонки совпадают с входными, без UUID/автора/timestamps: это перенос карточек,
+не резервная копия БД. При превышении CLIENT_TRANSFER_MAX_ROWS —
+400/EXPORT_TOO_LARGE, без молчаливого усечения.
+CSV: UTF-8 BOM, запятая, стандартные кавычки; опасные префиксы формул
+(=,+,-,@, управляющие пробелы) защищаются апострофом. Импорт его не удаляет.
+XLSX сохраняет значения как текст без выполнения формул. Поля длиннее 32767
+символов или с недопустимыми XML-символами дают 400/INVALID_EXPORT_VALUE:
+используйте CSV.
+
+### Контактные лица — схемы и маршруты
 
 Схемы данных подготовлены в CRM-057; API контактов реализован в CRM-067—CRM-069.
 ClientCreate требует client_type (company/individual) и
