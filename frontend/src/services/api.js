@@ -1,10 +1,11 @@
 const baseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1').replace(/\/$/, '')
 
 export class ApiError extends Error {
-  constructor(status, message, code) {
+  constructor(status, message, code, details = []) {
     super(message)
     this.status = status
     this.code = code
+    this.details = details
   }
 }
 
@@ -31,12 +32,14 @@ export async function request(path, { signal, method = 'GET', body, headers = {}
     if (error.name === 'AbortError') throw error
     throw new ApiError(response.status, 'Сервер вернул некорректный JSON.')
   }
-  if (!response.ok) throw new ApiError(response.status, data.error?.message || 'Не удалось выполнить запрос.', data.error?.code)
+  if (!response.ok) throw new ApiError(response.status, data.error?.message || 'Не удалось выполнить запрос.', data.error?.code, data.error?.details)
   return data
 }
 
 // Obtain a token bound to the current cookie for each mutation, including after login.
-export async function postWithCsrf(path, body) {
+export async function mutateWithCsrf(path, body, method = 'POST') {
   const { csrf_token: token } = await request('/auth/csrf', { method: 'POST' })
-  return request(path, { method: 'POST', body, headers: { 'X-CSRF-Token': token } })
+  return request(path, { method, body, headers: { 'X-CSRF-Token': token } })
 }
+
+export const postWithCsrf = (path, body) => mutateWithCsrf(path, body)

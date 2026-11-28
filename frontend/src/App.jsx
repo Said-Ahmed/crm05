@@ -2,6 +2,8 @@ import { Navigate, Route, Routes, Link } from 'react-router-dom'
 import { Box, Button, CssBaseline, ThemeProvider, Typography, createTheme } from '@mui/material'
 import { SessionGate } from './modules/auth/SessionGate.jsx'
 import { ClientsPage } from './modules/clients/ClientsPage.jsx'
+import { ClientFormPage } from './modules/clients/ClientFormPage.jsx'
+import { ClientDetailPage } from './modules/clients/ClientDetailPage.jsx'
 
 const theme = createTheme({
   palette: { primary: { main: '#245b66' }, background: { default: '#f6f8fb' } },
@@ -15,6 +17,9 @@ export default function App() {
     <Routes>
       <Route path="/" element={<Navigate to="/clients" replace />} />
       <Route path="/clients" element={<SessionGate><ClientsPage /></SessionGate>} />
+      <Route path="/clients/new/:type" element={<SessionGate><ClientFormPage /></SessionGate>} />
+      <Route path="/clients/:clientId/edit" element={<SessionGate><ClientFormPage /></SessionGate>} />
+      <Route path="/clients/:clientId" element={<SessionGate><ClientDetailPage /></SessionGate>} />
       <Route path="*" element={<Box sx={{ p: 4 }}>
         <Typography variant="h4" component="h1">Страница не найдена</Typography>
         <Button component={Link} to="/clients">К списку клиентов</Button>

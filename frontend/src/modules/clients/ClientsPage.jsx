@@ -1,10 +1,10 @@
-import { useEffect } from 'react'
-import { useLocation, useSearchParams } from 'react-router-dom'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link as RouterLink, useLocation, useSearchParams } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Alert, Box, Button, Chip, CircularProgress, Container, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TableSortLabel, TextField, Typography } from '@mui/material'
+import { Alert, Box, Button, Chip, CircularProgress, Container, Link, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TableSortLabel, TextField, Typography } from '@mui/material'
+import { useSessionError } from '../auth/useSessionError.js'
 import { listClients } from '../../services/clients.js'
 import { clientStatuses, clientTypes, readListParams, serializeListParams, sortFields } from './listParams.js'
 
@@ -21,20 +21,11 @@ function SearchForm({ value, onSearch }) {
 }
 
 export function ClientsPage() {
-  const client = useQueryClient()
   const [search, setSearch] = useSearchParams()
   const location = useLocation()
   const params = readListParams(search)
   const query = useQuery({ queryKey: ['clients', params], queryFn: ({ signal }) => listClients(params, signal), retry: false })
-  useEffect(() => {
-    if (query.error?.status === 401) {
-      // Drop private data and any in-flight reads when the server rejects the session.
-      void client.cancelQueries().then(() => {
-        client.removeQueries({ predicate: (query) => query.queryKey[0] !== 'session' })
-        client.setQueryData(['session'], null)
-      })
-    }
-  }, [query.error, client])
+  useSessionError(query.error)
   const update = (changes) => setSearch(serializeListParams({ ...params, page: 1, ...changes }))
   const sort = (field) => update({ sort_by: field, sort_order: params.sort_by === field && params.sort_order === 'asc' ? 'desc' : 'asc' })
   const data = query.data
@@ -43,6 +34,10 @@ export function ClientsPage() {
     <Typography variant="overline" color="text.secondary">Клиентская база</Typography>
     <Typography variant="h4" component="h1" sx={{ mb: 1, fontWeight: 700 }}>Клиенты</Typography>
     <Typography color="text.secondary" sx={{ mb: 3 }}>Компании и физические лица · Общий справочник отдела продаж</Typography>
+    <Stack direction="row" sx={{ gap: 1, mb: 2, flexWrap: 'wrap' }}>
+      <Button component={RouterLink} to="/clients/new/company" state={{ listUrl: location.pathname + location.search }} variant="contained">Добавить компанию</Button>
+      <Button component={RouterLink} to="/clients/new/individual" state={{ listUrl: location.pathname + location.search }} variant="outlined">Добавить физическое лицо</Button>
+    </Stack>
     <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
       <SearchForm key={location.key} value={params.q} onSearch={(q) => update({ q })} />
       <Stack direction="row" sx={{ mt: 2, flexWrap: 'wrap', gap: 2 }}>
@@ -77,7 +72,7 @@ export function ClientsPage() {
               onClick={() => sort(field)}>{label}</TableSortLabel>
           </TableCell>)}</TableRow></TableHead>
           <TableBody>{data.items.map((record) => <TableRow key={record.id} hover>
-            <TableCell component="th" scope="row" sx={{ fontWeight: 600, overflowWrap: 'anywhere', maxWidth: 280 }}>{record.display_name}</TableCell>
+            <TableCell component="th" scope="row" sx={{ fontWeight: 600, overflowWrap: 'anywhere', maxWidth: 280 }}><Link component={RouterLink} to={`/clients/${record.id}`} state={{ listUrl: location.pathname + location.search }}>{record.display_name}</Link></TableCell>
             <TableCell>{clientTypes[record.client_type]}</TableCell>
             <TableCell><Chip size="small" label={clientStatuses[record.status]} variant="outlined" color={record.status === 'active' || record.status === 'regular' ? 'success' : 'default'} /></TableCell>
             {['phone', 'email', 'tax_id', 'city'].map((field) => <TableCell key={field} sx={{ overflowWrap: 'anywhere', maxWidth: 240 }}>{record[field] || '—'}</TableCell>)}
