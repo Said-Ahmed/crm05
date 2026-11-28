@@ -1,0 +1,91 @@
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, EmailStr, Field, model_validator
+from app.modules.clients.models import ClientStatus, ClientType
+
+Name = Annotated[str, Field(min_length=1, max_length=120)]
+DisplayName = Annotated[str, Field(min_length=1, max_length=250)]
+Email = Annotated[EmailStr, Field(max_length=320)]
+EditableStatus = Literal["potential", "active", "regular", "inactive"]
+
+
+class ClientFields(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    company_name: str | None = Field(default=None, max_length=250)
+    first_name: str | None = Field(default=None, max_length=120)
+    last_name: str | None = Field(default=None, max_length=120)
+    legal_name: str | None = Field(default=None, max_length=250)
+    tax_id: str | None = Field(default=None, max_length=100)
+    phone: str | None = Field(default=None, max_length=50)
+    email: Email | None = None
+    city: str | None = Field(default=None, max_length=120)
+    address: str | None = None
+    notes: str | None = None
+
+
+class ClientCreate(ClientFields):
+    client_type: ClientType
+    display_name: DisplayName
+    status: EditableStatus = "potential"
+
+
+class ClientUpdate(ClientFields):
+    client_type: ClientType | None = None
+    display_name: DisplayName | None = None
+    status: EditableStatus | None = None
+
+    @model_validator(mode="after")
+    def required_fields_not_null(self):
+        for field in ("client_type", "display_name", "status"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} cannot be null")
+        return self
+
+
+class ClientResponse(ClientFields):
+    model_config = ConfigDict(from_attributes=True, extra="forbid", str_strip_whitespace=True)
+    id: UUID
+    client_type: ClientType
+    display_name: str
+    status: ClientStatus
+    created_by: UUID
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    archived_at: AwareDatetime | None
+
+
+class ContactFields(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    client_id: UUID | None = None
+    last_name: str | None = Field(default=None, max_length=120)
+    position: str | None = Field(default=None, max_length=150)
+    phone: str | None = Field(default=None, max_length=50)
+    email: Email | None = None
+
+
+class ContactCreate(ContactFields):
+    first_name: Name
+    is_primary: bool = False
+
+
+class ContactUpdate(ContactFields):
+    first_name: Name | None = None
+    is_primary: bool | None = None
+
+    @model_validator(mode="after")
+    def required_fields_not_null(self):
+        for field in ("first_name", "is_primary"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} cannot be null")
+        return self
+
+
+class ContactResponse(ContactFields):
+    model_config = ConfigDict(from_attributes=True, extra="forbid", str_strip_whitespace=True)
+    id: UUID
+    first_name: str
+    is_primary: bool
+    created_at: AwareDatetime
+    updated_at: AwareDatetime
+    archived_at: AwareDatetime | None

@@ -139,6 +139,26 @@ manager/sales получают 403; неавторизованный запро�
 
 ### Контактные лица
 
+Схемы данных подготовлены в CRM-057; обработчики клиентов/контактов реализуются
+в следующих задачах. ClientCreate требует client_type (company/individual) и
+display_name (1–250 символов). status по умолчанию potential; разрешены также
+active, regular, inactive. Остальные поля карточки опциональны и nullable:
+company_name/legal_name до 250, first_name/last_name/city до 120,
+tax_id до 100, phone до 50, email до 320 с проверкой формата, address и notes.
+ContactCreate требует first_name (1–120), остальные поля опциональны:
+client_id UUID или null, last_name до 120, position до 150, phone до 50,
+email до 320; is_primary по умолчанию false.
+
+ClientUpdate/ContactUpdate предназначены для PATCH: пропущенные поля
+не меняются, null очищает только nullable-поля. client_type/display_name/status,
+first_name контакта и is_primary не принимают явный null.
+Все входные схемы запрещают неизвестные и серверные поля: id, created_by,
+timestamps, archived_at. Архивный статус не задаётся через обычный create/PATCH,
+а через отдельную операцию архивирования. website/country/owner_user_id
+в карточке клиента отсутствуют. Строки очищаются от пробелов по краям.
+ClientResponse/ContactResponse включают UUID и серверные timestamps с часовым
+поясом; ClientResponse также содержит created_by, полный status и archived_at.
+
 | Метод | Endpoint | Назначение |
 |---|---|---|
 | GET | `/contacts` | Поиск контактов |

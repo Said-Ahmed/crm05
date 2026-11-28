@@ -144,6 +144,12 @@ users 1---N audit_logs
 
 CHECK-правила: для `company` требуется `company_name` или `display_name`; для `individual` требуется имя/фамилия или `display_name`. Не добавлять website, country или owner/manager field.
 
+Реализовано миграцией 0004: display_name обязателен и не пуст после trim,
+поэтому удовлетворяет обеим альтернативам выше. Тип и пять статусов проверяются
+CHECK-ограничениями. Дополнительный CHECK обеспечивает эквивалентность
+status='archived' и archived_at IS NOT NULL. created_by ссылается на users;
+индекс created_by добавлен к перечисленным поисковым индексам.
+
 Индексы: `display_name`, `client_type`, `status`, `tax_id`, `phone`, `email`; для поиска по имени можно использовать trigram/ILIKE после оценки необходимости.
 
 ### 3.5 `contacts`
@@ -163,6 +169,15 @@ CHECK-правила: для `company` требуется `company_name` или 
 | archived_at | TIMESTAMPTZ | NULL |
 
 Ограничить максимум одного активного основного контакта на клиента частичным unique index по `client_id WHERE is_primary AND archived_at IS NULL`. Для физлица основные телефон/email можно хранить на `clients`; контакты используются для дополнительных представителей.
+
+Миграция 0004 создаёт индекс uq_contacts_active_primary, индекс client_id,
+FK contacts.client_id → clients.id и CHECK непустого first_name.
+У контактов без клиента client_id=NULL, ограничение «на одного клиента»
+к ним не применяется. Архивные основные контакты не участвуют в уникальности;
+восстановление при уже существующем основном контакте запрещается индексом.
+Client.contacts и Contact.client связаны через back_populates. Удаление клиента
+не каскадирует контакты и не отвязывает их автоматически: FK запрещает удаление
+при наличии связей; для бизнес-операций используется архивирование.
 
 ### 3.6 `deal_stages`
 

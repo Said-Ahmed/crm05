@@ -159,6 +159,12 @@ FastAPI routers принимают HTTP-запросы, проверяют па�
 
 ### Models и schemas
 
+Модели Client и Contact, фиксированные ClientType/ClientStatus находятся
+в modules/clients/models.py; DTO создания, частичного обновления и ответа —
+в modules/clients/schemas.py. Contact входит в модуль клиентов.
+Их таблицы и индексы создаёт миграция 0004. Создание ORM metadata не заменяет
+миграции; модели явно импортированы в migrations/env.py для autogenerate/check.
+
 - SQLAlchemy models — структура таблиц и связи;
 - Pydantic schemas — входные и выходные DTO;
 - service — бизнес-правила;
