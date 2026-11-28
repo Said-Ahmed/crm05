@@ -1,0 +1,42 @@
+const baseUrl = (import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api/v1').replace(/\/$/, '')
+
+export class ApiError extends Error {
+  constructor(status, message, code) {
+    super(message)
+    this.status = status
+    this.code = code
+  }
+}
+
+export async function request(path, { signal, method = 'GET', body, headers = {} } = {}) {
+  let response
+  try {
+    response = await fetch(`${baseUrl}${path}`, {
+      method, signal, credentials: 'include', cache: 'no-store',
+      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    })
+  } catch (error) {
+    if (error.name === 'AbortError') throw error
+    throw new ApiError(0, 'Не удалось связаться с сервером. Проверьте подключение.')
+  }
+  if (response.status === 204) return null
+  if (!response.headers.get('content-type')?.includes('application/json')) {
+    throw new ApiError(response.status, 'Сервер вернул неожиданный ответ.')
+  }
+  let data
+  try {
+    data = await response.json()
+  } catch (error) {
+    if (error.name === 'AbortError') throw error
+    throw new ApiError(response.status, 'Сервер вернул некорректный JSON.')
+  }
+  if (!response.ok) throw new ApiError(response.status, data.error?.message || 'Не удалось выполнить запрос.', data.error?.code)
+  return data
+}
+
+// Obtain a token bound to the current cookie for each mutation, including after login.
+export async function postWithCsrf(path, body) {
+  const { csrf_token: token } = await request('/auth/csrf', { method: 'POST' })
+  return request(path, { method: 'POST', body, headers: { 'X-CSRF-Token': token } })
+}
