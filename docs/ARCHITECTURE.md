@@ -239,6 +239,20 @@ Backend должен:
 
 ## 11. Тестирование и качество
 
+Роутер app/api/v1/router.py подключается с /api/v1. Обработчики в core/handlers.py
+приводят ошибки к общей схеме; API не раскрывает входные значения и внутренние исключения.
+Логгер crm пишет JSON в stdout: UTC timestamp, level, event, method, route template,
+status, duration_ms. Не пишет URL query, body, cookies, authorization или текст
+необработанного исключения; для ошибки сохраняется exception_type.
+Стандартный access-log Uvicorn отключён в Docker, чтобы не дублировать сырые URL.
+
+Тестовый Compose docker-compose.test.yml запускается отдельно с project crm-tests:
+PostgreSQL crm_test доступна на localhost:5434, данные в tmpfs.
+Фикстура db_engine применяет миграции; db_session использует внешнюю транзакцию
+и savepoint, внешний rollback после теста очищает также изменения после Session.commit.
+db_client подменяет get_db этой сессией. Интеграционные тесты без
+CRM_TEST_DATABASE_URL пропускаются; имя БД обязательно crm_test.
+
 Backend: pytest, тестовая PostgreSQL, тесты сервисов/API/permissions. Frontend: Vitest и React Testing Library. Сквозные критические сценарии можно покрывать Playwright.
 
 Минимум для каждого модуля: позитивный сценарий, валидация, отказ в доступе, отсутствие/неверная сущность, архивное/финальное состояние.

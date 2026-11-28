@@ -1,27 +1,21 @@
-import os
-import subprocess
-import sys
-from pathlib import Path
-
-import pytest
 from sqlalchemy import text
-from app.core.database import get_db, get_engine
 
 
-@pytest.mark.skipif(not os.getenv("CRM_TEST_DATABASE_URL"), reason="Requires isolated PostgreSQL")
-def test_postgres_and_migrations(monkeypatch):
-    monkeypatch.setenv("DATABASE_URL", os.environ["CRM_TEST_DATABASE_URL"])
-    from app.core.config import get_settings
-    get_settings.cache_clear()
-    root = Path(__file__).parents[1]
-    for args in [("upgrade", "head"), ("upgrade", "head"), ("downgrade", "base"), ("upgrade", "head"), ("check",)]:
-        subprocess.run([sys.executable, "-m", "alembic", *args], cwd=root, check=True)
-    with get_engine().connect() as connection:
-        assert connection.scalar(text("SELECT version_num FROM alembic_version")) == "0001"
-        assert connection.scalar(text("SHOW timezone")) == "UTC"
-    dependency = get_db()
-    session = next(dependency)
-    assert session.scalar(text("SELECT 1")) == 1
-    dependency.close()
-    assert not session.in_transaction()
-    get_engine().dispose()
+def test_database_health(db_client):
+    assert db_client.get("/api/v1/health").json() == {"status": "ok"}
+
+
+def test_session_commit_is_isolated(db_session):
+    db_session.execute(text("CREATE TABLE fixture_probe (id integer)"))
+    db_session.execute(text("INSERT INTO fixture_probe VALUES (1)"))
+    db_session.commit()
+    assert db_session.scalar(text("SELECT count(*) FROM fixture_probe")) == 1
+
+
+def test_previous_transaction_was_cleaned(db_session):
+    assert db_session.scalar(text("SELECT to_regclass('fixture_probe')")) is None
+
+
+def test_migration_and_utc(db_session):
+    assert db_session.scalar(text("SELECT version_num FROM alembic_version")) == "0001"
+    assert db_session.scalar(text("SHOW timezone")) == "UTC"

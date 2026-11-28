@@ -89,6 +89,15 @@ Docker volume `postgres_data`. На текущем этапе в базе ещё
 `alembic revision --autogenerate -m "description"`; сгенерированные операции
 нужно проверять вручную. При добавлении моделей импортируйте их в migrations/env.py.
 
-Тесты: `python -m pytest tests`. Интеграционный тест запускается при наличии
-CRM_TEST_DATABASE_URL, указывающего на отдельную пустую тестовую PostgreSQL:
-он выполняет upgrade/downgrade/upgrade и не должен использовать рабочую БД.
+Тесты: `python -m pytest tests` из backend. Для полного прогона из корня:
+
+```sh
+docker compose -p crm-tests -f docker-compose.test.yml up -d --wait
+CRM_TEST_DATABASE_URL=postgresql+psycopg://crm_test:test-only-password@localhost:5434/crm_test backend/.venv/bin/python -m pytest backend/tests
+docker compose -p crm-tests -f docker-compose.test.yml down
+```
+
+Тестовая БД использует tmpfs; остановка удаляет тестовые данные. Без
+CRM_TEST_DATABASE_URL интеграционные тесты пропускаются. Фикстуры применяют
+миграции и откатывают данные каждого теста. Рабочую БД для тестов не используйте.
+Проверка доступности запущенного Backend: `curl -f http://localhost:8000/api/v1/health`.

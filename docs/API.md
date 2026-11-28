@@ -33,6 +33,20 @@
 
 ## 2. Аутентификация
 
+### Служебный endpoint
+
+`GET /api/v1/health` доступен без аутентификации и проверяет PostgreSQL через SELECT 1.
+200: `{"status":"ok"}`; 503: ошибка с code `DATABASE_UNAVAILABLE`.
+Детали подключения и исключения не возвращаются.
+Swagger доступен по /docs, JSON-схема — /openapi.json; тег health описывает проверку.
+
+Ошибки валидации возвращают 422/VALIDATION_ERROR; details содержит field
+(например body.count) и безопасное message без входного значения.
+HTTP-ошибки используют UNAUTHORIZED, FORBIDDEN, NOT_FOUND, METHOD_NOT_ALLOWED,
+CONFLICT либо HTTP_ERROR. Необработанные ошибки — 500/INTERNAL_ERROR.
+Доменные исключения передают явно заданные безопасные code/message/status.
+Для всех ошибок details — массив, в том числе пустой.
+
 | Метод | Endpoint | Назначение |
 |---|---|---|
 | POST | `/auth/login` | Вход; устанавливает session cookies |
