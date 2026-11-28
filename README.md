@@ -74,10 +74,21 @@ Docker Compose и конфигурация Nginx будут добавлятьс
 
 PostgreSQL доступен на `localhost:5433`; его данные сохраняются в именованном
 Docker volume `postgres_data`. На текущем этапе в базе ещё нет прикладной схемы
-или миграций.
+бизнес-модулей; Alembic содержит базовую ревизию 0001.
 
 ### Остановка
 
-Выполните `./scripts/stop.sh`. Команда останавливает и удаляет контейнеры, но
-сохраняет данные PostgreSQL в volume. Удалять volume следует только отдельной
-осознанной командой Docker.
+Выполните `./scripts/stop.sh`. Контейнеры удаляются, данные PostgreSQL сохраняются.
+
+### Backend: миграции и проверки
+
+Из каталога backend: установите зависимости `pip install -e ".[test]"`.
+Для запуска вне Docker задайте DATABASE_URL с адресом localhost:5433;
+в Docker имя сервера — postgres:5432. Пароль должен совпадать с POSTGRES_PASSWORD.
+Применение миграций: `alembic upgrade head`. Новая ревизия:
+`alembic revision --autogenerate -m "description"`; сгенерированные операции
+нужно проверять вручную. При добавлении моделей импортируйте их в migrations/env.py.
+
+Тесты: `python -m pytest tests`. Интеграционный тест запускается при наличии
+CRM_TEST_DATABASE_URL, указывающего на отдельную пустую тестовую PostgreSQL:
+он выполняет upgrade/downgrade/upgrade и не должен использовать рабочую БД.

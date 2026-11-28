@@ -1,0 +1,23 @@
+from alembic import context
+from sqlalchemy import create_engine, pool
+from app.core.config import get_settings
+from app.shared.models import Base
+
+# Import module models here when introduced.
+target_metadata = Base.metadata
+
+if context.is_offline_mode():
+    context.configure(url=str(get_settings().database_url), target_metadata=target_metadata,
+                      literal_binds=True, compare_type=True)
+    with context.begin_transaction():
+        context.run_migrations()
+else:
+    engine = create_engine(str(get_settings().database_url), poolclass=pool.NullPool,
+                           connect_args={"options": "-c timezone=UTC"})
+    try:
+        with engine.connect() as connection:
+            context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
+            with context.begin_transaction():
+                context.run_migrations()
+    finally:
+        engine.dispose()
