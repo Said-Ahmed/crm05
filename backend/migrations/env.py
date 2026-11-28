@@ -4,6 +4,7 @@ from app.core.config import get_settings
 from app.shared.models import Base
 from app.modules.users.models import User
 from app.modules.auth.models import UserSession
+from app.modules.audit.models import AuditLog
 
 # Import module models here when introduced.
 target_metadata = Base.metadata

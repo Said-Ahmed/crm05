@@ -347,6 +347,11 @@ Unique `(prefix, year)`. При выставлении счёта строка �
 
 ### 3.16 `audit_logs`
 
+Таблица реализована миграцией 0003 для транзакционной истории пользователей:
+user.created, user.updated, user.password_changed. События создания первого
+admin имеют user_id=NULL. Пароли, их хеши и токены в аудит не записываются.
+Индексы: (entity_type, entity_id, created_at), (user_id, created_at).
+
 | Поле | Тип | Ограничения |
 |---|---|---|
 | id | UUID | PK |

@@ -101,3 +101,17 @@ docker compose -p crm-tests -f docker-compose.test.yml down
 CRM_TEST_DATABASE_URL интеграционные тесты пропускаются. Фикстуры применяют
 миграции и откатывают данные каждого теста. Рабочую БД для тестов не используйте.
 Проверка доступности запущенного Backend: `curl -f http://localhost:8000/api/v1/health`.
+
+### Первый администратор
+
+После сборки Backend и применения миграций:
+
+```sh
+docker compose exec backend alembic upgrade head
+docker compose exec backend python -m app.cli --email admin@example.com --full-name "Администратор"
+```
+
+CLI дважды запросит пароль без отображения (12–1024 символа).
+Не передавайте пароль в аргументах командной строки. Повторное создание первого
+admin запрещено; команда не меняет существующий пароль.
+Других пользователей создаёт admin через API /api/v1/users.

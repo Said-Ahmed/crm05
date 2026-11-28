@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     file_storage_backend: Literal["local", "s3"] = "local"
     local_storage_path: str = "./storage"
     max_upload_size_bytes: PositiveInt = 10485760
+    max_page_size: PositiveInt = 100
 
     @model_validator(mode="after")
     def production_cookies(self):

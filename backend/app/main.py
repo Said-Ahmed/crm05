@@ -15,6 +15,7 @@ def create_app() -> FastAPI:
         openapi_tags=[
             {"name": "health", "description": "Проверка доступности API и PostgreSQL"},
             {"name": "auth", "description": "Вход, обновление и отзыв cookie-сессий"},
+            {"name": "users", "description": "Управление пользователями (admin)"},
         ],
     )
     register_handlers(application)

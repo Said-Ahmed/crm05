@@ -56,7 +56,7 @@ CONFLICT либо HTTP_ERROR. Необработанные ошибки — 500/
 | POST | `/auth/change-password` | Смена собственного пароля |
 | POST | `/auth/csrf` | Получение CSRF-токена для cookie-привязки |
 
-Реализованы login, csrf, refresh, logout. me и change-password — следующие задачи.
+Реализованы login, csrf, refresh, logout, me и change-password.
 Сначала POST /auth/csrf (200, {"csrf_token":"..."}), затем передавайте
 X-CSRF-Token и cookies при login/refresh/logout.
 login принимает {"email":"sales@example.com","password":"..."}.
@@ -69,6 +69,13 @@ logout возвращает 204, отзывает текущую сессию и
 пользователь; 401 UNAUTHORIZED — истёкшая/отозванная/неизвестная сессия.
 403 CSRF_FAILED — неверный токен/Origin; 429 RATE_LIMITED — лимит входа
 (10 запросов за минуту с IP); 422 — неверная схема.
+
+GET /auth/me возвращает текущего активного пользователя: id, email, full_name,
+role, is_active, last_login_at, created_at, updated_at. Нет сессии — 401.
+POST /auth/change-password принимает current_password и new_password
+(12–1024 символа), требует CSRF и действующую сессию.
+Успех — 204, все сессии пользователя отозваны, cookies очищены; нужен новый вход.
+Неверный текущий пароль — 400/INVALID_PASSWORD. Пароли в ответах отсутствуют.
 
 ## 3. Пользователи (admin)
 
@@ -83,6 +90,21 @@ logout возвращает 204, отзывает текущую сессию и
 | POST | `/users/{user_id}/reset-password` | Инициировать безопасный сброс/временный пароль |
 
 Доступ: только admin, за исключением `/auth/me` и смены собственного пароля.
+
+Реализованы GET/POST /users, GET/PATCH /users/{user_id} и PATCH role/status.
+reset-password пока не реализован и не входит в CRM-043—CRM-048.
+POST /users: email, full_name (1–200 символов), password (12–1024), role
+(admin/manager/sales, по умолчанию sales). Возвращает 201 с карточкой пользователя.
+PATCH /users/{id} принимает только email/full_name, без null;
+PATCH role — {"role":"manager"}, PATCH status — {"is_active":false}.
+Изменяющие запросы требуют CSRF. Ответы содержат те же поля, что /auth/me.
+Список: {"items":[...],"total":0,"page":1,"page_size":20};
+page >= 1, page_size 1–100 и не выше MAX_PAGE_SIZE (по умолчанию 100).
+sort_by: created_at/email/full_name, sort_order: asc/desc.
+409/EMAIL_EXISTS — повтор email без учёта регистра; 404 — неизвестный UUID;
+409/LAST_ADMIN — попытка отключить или понизить последнего активного admin.
+Блокировка и смена роли отзывают все сессии целевого пользователя.
+manager/sales получают 403; неавторизованный запрос — 401.
 
 ## 4. Настройки компании и валюты
 

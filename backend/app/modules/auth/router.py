@@ -13,10 +13,18 @@ from app.core.exceptions import DomainError
 from app.core.security import csrf_token
 from app.modules.auth import service
 from app.modules.auth.schemas import CsrfResponse, LoginRequest, SessionResponse
+from app.modules.auth.schemas import ChangePasswordRequest
+from app.modules.auth.dependencies import current_user
+from app.modules.users.schemas import UserResponse
 
 SESSION_COOKIE = "crm_session"
 CSRF_COOKIE = "crm_csrf_binding"
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+
+@router.get("/me", response_model=UserResponse)
+def me(user=Depends(current_user)):
+    return user
 
 
 class LoginLimiter:
@@ -58,6 +66,17 @@ def set_session(response, token, settings):
     response.set_cookie(SESSION_COOKIE, token, httponly=True,
                         secure=settings.cookie_secure, samesite="lax", path="/",
                         max_age=settings.session_ttl_minutes * 60)
+
+
+@router.post("/change-password", status_code=204, dependencies=[Depends(verify_csrf)])
+def change_password(payload: ChangePasswordRequest, response: Response,
+                    db: Session = Depends(get_db), user=Depends(current_user),
+                    settings: Settings = Depends(get_settings)):
+    service.change_password(db, user, payload.current_password.get_secret_value(),
+                            payload.new_password.get_secret_value())
+    for name in (SESSION_COOKIE, CSRF_COOKIE):
+        response.delete_cookie(name, path="/", secure=settings.cookie_secure,
+                               httponly=True, samesite="lax")
 
 
 @router.post("/csrf", response_model=CsrfResponse)

@@ -8,9 +8,9 @@ def user_by_email(db: Session, email: str):
     return db.scalar(select(User).where(func.lower(User.email) == email.lower()))
 
 
-def session_by_hash(db: Session, digest: str):
-    return db.scalar(select(UserSession).where(
-        UserSession.session_token_hash == digest).with_for_update())
+def session_by_hash(db: Session, digest: str, lock=False):
+    query = select(UserSession).where(UserSession.session_token_hash == digest)
+    return db.scalar(query.with_for_update() if lock else query)
 
 
 def add_session(db: Session, session: UserSession):
