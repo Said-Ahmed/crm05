@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_settings
 from app.api.v1.router import router
 from app.core.handlers import register_handlers
@@ -11,10 +12,16 @@ def create_app() -> FastAPI:
     application = FastAPI(
         title="CRM API", version="0.1.0", debug=False,
         description="REST API внутренней CRM отдела продаж",
-        openapi_tags=[{"name": "health", "description": "Проверка доступности API и PostgreSQL"}],
+        openapi_tags=[
+            {"name": "health", "description": "Проверка доступности API и PostgreSQL"},
+            {"name": "auth", "description": "Вход, обновление и отзыв cookie-сессий"},
+        ],
     )
     register_handlers(application)
     application.add_middleware(RequestLogMiddleware)
+    application.add_middleware(CORSMiddleware, allow_origins=[settings.frontend_origin],
+                               allow_credentials=True, allow_methods=["GET", "POST", "PATCH", "DELETE"],
+                               allow_headers=["Content-Type", "X-CSRF-Token"])
     application.include_router(router)
     application.state.settings = settings
     return application

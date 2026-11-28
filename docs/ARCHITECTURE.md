@@ -176,7 +176,25 @@ FastAPI routers принимают HTTP-запросы, проверяют па�
 
 ## 6. Аутентификация и безопасность
 
-Рекомендуемая схема — серверные сессии в cookie либо безопасная реализация access/refresh cookies. Cookies: `HttpOnly`, `Secure` в production, подходящий `SameSite`; для изменяющих запросов при cookie-аутентификации реализовать CSRF-защиту. Не хранить refresh-токены в `localStorage`.
+Выбраны серверные сессии в cookie crm_session: HttpOnly, SameSite=Lax, Path=/,
+без Domain; Secure задаётся COOKIE_SECURE и обязателен в production.
+Токен — token_urlsafe(32), в PostgreSQL только SHA-256.
+SESSION_TTL_MINUTES задаёт срок с момента входа/явного refresh (по умолчанию 480).
+Refresh меняет токен и отзывает предыдущую сессию атомарно; активности без refresh
+недостаточно для продления. Проверяется is_active пользователя.
+Пароли хешируются argon2-cffi (Argon2id), при входе устаревший хеш обновляется.
+
+CSRF: /auth/csrf возвращает HMAC-SHA256 от cookie-привязки и APP_SECRET_KEY.
+До входа используется случайная HttpOnly cookie crm_csrf_binding (10 минут),
+после входа — токен сессии. Изменяющие auth-запросы требуют X-CSRF-Token;
+если Origin передан, он должен совпадать с FRONTEND_ORIGIN.
+После смены токена нужен новый CSRF-токен. Будущие защищённые изменяющие
+маршруты должны подключать verify_csrf.
+CORS разрешает credentials только для FRONTEND_ORIGIN.
+
+Вход ограничен 10 запросами в минуту с IP; лимитер в памяти одного процесса,
+ограничен 10000 ключами. Для многопроцессного production нужен общий лимитер
+на reverse proxy; X-Forwarded-For приложением не используется.
 
 Backend должен:
 

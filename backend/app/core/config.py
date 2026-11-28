@@ -1,6 +1,6 @@
 from functools import lru_cache
 from typing import Literal
-from pydantic import PostgresDsn, SecretStr, PositiveInt, field_validator
+from pydantic import PostgresDsn, SecretStr, PositiveInt, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
@@ -16,6 +16,12 @@ class Settings(BaseSettings):
     file_storage_backend: Literal["local", "s3"] = "local"
     local_storage_path: str = "./storage"
     max_upload_size_bytes: PositiveInt = 10485760
+
+    @model_validator(mode="after")
+    def production_cookies(self):
+        if self.app_env == "production" and not self.cookie_secure:
+            raise ValueError("COOKIE_SECURE must be true in production")
+        return self
 
     @field_validator("database_url")
     @classmethod

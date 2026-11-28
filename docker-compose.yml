@@ -26,6 +26,9 @@ services:
       APP_ENV: ${APP_ENV:-development}
       APP_SECRET_KEY: ${APP_SECRET_KEY:?Set APP_SECRET_KEY in .env}
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL in .env}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      SESSION_TTL_MINUTES: ${SESSION_TTL_MINUTES:-480}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:5173}
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     volumes:

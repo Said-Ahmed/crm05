@@ -51,11 +51,24 @@ CONFLICT либо HTTP_ERROR. Необработанные ошибки — 500/
 |---|---|---|
 | POST | `/auth/login` | Вход; устанавливает session cookies |
 | POST | `/auth/logout` | Завершение сессии |
+| POST | `/auth/refresh` | Продление с ротацией токена и отзывом предыдущей сессии |
 | GET | `/auth/me` | Текущий пользователь и роль |
 | POST | `/auth/change-password` | Смена собственного пароля |
-| POST | `/auth/csrf` | Получение CSRF-токена, если выбран double-submit/synchronizer pattern |
+| POST | `/auth/csrf` | Получение CSRF-токена для cookie-привязки |
 
-Сессию обновлять/продлевать по выбранной архитектуре. Не возвращать password hash или секреты.
+Реализованы login, csrf, refresh, logout. me и change-password — следующие задачи.
+Сначала POST /auth/csrf (200, {"csrf_token":"..."}), затем передавайте
+X-CSRF-Token и cookies при login/refresh/logout.
+login принимает {"email":"sales@example.com","password":"..."}.
+login и refresh возвращают 200, {"expires_at":"ISO 8601 UTC"}, и HttpOnly
+cookie crm_session с Max-Age=SESSION_TTL_MINUTES*60.
+logout возвращает 204, отзывает текущую сессию и очищает cookies.
+После входа/refresh получите новый CSRF-токен. Пароль и токен сессии в JSON
+не возвращаются. Email сопоставляется без учёта регистра.
+401 INVALID_CREDENTIALS — неверные реквизиты, неизвестный либо заблокированный
+пользователь; 401 UNAUTHORIZED — истёкшая/отозванная/неизвестная сессия.
+403 CSRF_FAILED — неверный токен/Origin; 429 RATE_LIMITED — лимит входа
+(10 запросов за минуту с IP); 422 — неверная схема.
 
 ## 3. Пользователи (admin)
 
