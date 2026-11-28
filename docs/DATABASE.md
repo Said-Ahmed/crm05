@@ -367,6 +367,11 @@ user.created, user.updated, user.password_changed. События создани
 admin имеют user_id=NULL. Пароли, их хеши и токены в аудит не записываются.
 Индексы: (entity_type, entity_id, created_at), (user_id, created_at).
 
+Операции клиентов записывают client.created, client.updated, client.archived
+с entity_type='client', actor user_id и ID клиента. old_values/new_values —
+снимки карточки в JSON, UUID и даты сериализуются строками. Создание имеет
+old_values=NULL. Клиент и событие аудита фиксируются одной транзакцией.
+
 | Поле | Тип | Ограничения |
 |---|---|---|
 | id | UUID | PK |

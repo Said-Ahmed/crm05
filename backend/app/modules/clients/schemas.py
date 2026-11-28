@@ -55,6 +55,13 @@ class ClientResponse(ClientFields):
     archived_at: AwareDatetime | None
 
 
+class ClientList(BaseModel):
+    items: list[ClientResponse]
+    total: int
+    page: int
+    page_size: int
+
+
 class ContactFields(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     client_id: UUID | None = None

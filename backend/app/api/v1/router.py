@@ -3,6 +3,7 @@ from app.api.v1.endpoints.health import router as health_router
 from app.core.exceptions import ErrorResponse
 from app.modules.auth.router import router as auth_router
 from app.modules.users.router import router as users_router
+from app.modules.clients.router import router as clients_router
 
 router = APIRouter(prefix="/api/v1", responses={
     status: {"model": ErrorResponse} for status in (400, 401, 403, 404, 409, 422, 429, 500, 503)
@@ -10,3 +11,4 @@ router = APIRouter(prefix="/api/v1", responses={
 router.include_router(health_router)
 router.include_router(auth_router)
 router.include_router(users_router)
+router.include_router(clients_router)

@@ -16,6 +16,7 @@ def create_app() -> FastAPI:
             {"name": "health", "description": "Проверка доступности API и PostgreSQL"},
             {"name": "auth", "description": "Вход, обновление и отзыв cookie-сессий"},
             {"name": "users", "description": "Управление пользователями (admin)"},
+            {"name": "clients", "description": "Общий каталог клиентов"},
         ],
     )
     register_handlers(application)
