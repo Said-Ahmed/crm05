@@ -4,6 +4,8 @@ from app.core.security import hash_password
 from app.modules.auth.service import now
 from app.modules.users.models import User
 from app.modules.users import repository as repo
+from app.core.permissions import check_roles
+from app.modules.users.models import Role
 
 
 def missing():
@@ -77,5 +79,6 @@ def check_actor(db, actor_id):
     actor = repo.get_user(db, actor_id)
     if actor:
         db.refresh(actor)
-    if actor is None or not actor.is_active or actor.role != "admin":
+    if actor is None:
         raise DomainError("FORBIDDEN", "Нет прав", 403)
+    check_roles(actor, Role.ADMIN)
