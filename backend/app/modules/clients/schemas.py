@@ -62,6 +62,34 @@ class ClientList(BaseModel):
     page_size: int
 
 
+ClientSort = Literal["created_at", "updated_at", "display_name", "client_type", "status",
+                     "company_name", "first_name", "last_name", "email", "phone", "tax_id", "city"]
+
+
+class DuplicateCheckRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    display_name: DisplayName | None = None
+    email: Email | None = None
+    phone: str | None = Field(default=None, max_length=50)
+    tax_id: str | None = Field(default=None, max_length=100)
+    exclude_client_id: UUID | None = None
+
+
+class DuplicateCandidate(BaseModel):
+    id: UUID
+    display_name: str
+    matched_fields: list[str]
+
+
+class DuplicateMatches(BaseModel):
+    items: list[DuplicateCandidate]
+    total: int
+
+
+class ClientMutationResponse(ClientResponse):
+    duplicate_warning: DuplicateMatches | None = None
+
+
 class ContactFields(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     client_id: UUID | None = None

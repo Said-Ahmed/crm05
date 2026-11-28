@@ -122,8 +122,9 @@ manager/sales получают 403; неавторизованный запро�
 
 | Метод | Endpoint | Назначение |
 |---|---|---|
-| GET | `/clients` | Список с пагинацией; поиск/фильтры — CRM-063—CRM-064 |
+| GET | `/clients` | Поиск, фильтры, сортировка и пагинация |
 | POST | `/clients` | Создать клиента |
+| POST | `/clients/check-duplicates` | Проверить вероятные дубликаты до сохранения |
 | GET | `/clients/{client_id}` | Карточка клиента |
 | PATCH | `/clients/{client_id}` | Изменить клиента |
 | POST | `/clients/{client_id}/archive` | Архивировать клиента |
@@ -141,8 +142,9 @@ manager/sales получают 403; неавторизованный запро�
 и POST /clients/{client_id}/archive. Связанные списки, импорт/экспорт и контакты —
 следующие задачи.
 
-POST принимает ClientCreate, возвращает 201/ClientResponse; created_by
-назначается текущим пользователем. GET карточки и PATCH возвращают 200/ClientResponse.
+POST принимает ClientCreate, возвращает 201/ClientMutationResponse; created_by
+назначается текущим пользователем. GET карточки возвращает 200/ClientResponse,
+PATCH — 200/ClientMutationResponse (карточка с дополнительным duplicate_warning).
 PATCH принимает ClientUpdate: пропуск сохраняет поле, null очищает nullable-поле.
 Пустой PATCH или передача прежних значений — 200 без изменения записи и аудита.
 Создание, чтение и редактирование доступны всем трём ролям для любых клиентов.
@@ -153,9 +155,38 @@ PATCH принимает ClientUpdate: пропуск сохраняет пол�
 (default 20), не выше MAX_PAGE_SIZE. Ответ:
 {"items":[ClientResponse],"total":0,"page":1,"page_size":20}.
 Список включает все статусы, в том числе архивные, без ограничения по created_by.
-Порядок фиксирован: created_at ASC, id ASC; total считается до пагинации.
+По умолчанию порядок created_at ASC, id ASC; total считается до пагинации.
 На странице за пределами списка items=[], total сохраняется.
-q/client_type/status/sort_by/sort_order будут реализованы в CRM-063—CRM-065.
+
+Поиск q (до 320 символов) — подстрока без учёта регистра по display_name,
+company_name, first_name, last_name, полному имени «имя фамилия», phone, email,
+tax_id. Пробелы по краям удаляются; пустой q не ограничивает выборку.
+Символы %, _ и обратная косая черта трактуются буквально.
+client_type: company/individual; status: potential/active/regular/inactive/archived.
+Условия q, client_type и status сочетаются через AND и применяются до total/page.
+sort_by: created_at, updated_at, display_name, client_type, status, company_name,
+first_name, last_name, email, phone, tax_id, city; sort_order: asc/desc.
+При равных значениях вторичная сортировка — id ASC; NULL всегда в конце.
+Неизвестные поля сортировки, направление и значения фильтров возвращают 422.
+
+POST /clients/check-duplicates требует сессию любой роли и X-CSRF-Token.
+Тело: необязательные display_name, email, phone, tax_id и exclude_client_id UUID.
+Ответ 200: {"items":[{"id":"UUID","display_name":"...","matched_fields":["email"]}],"total":1}.
+Возвращаются до 20 кандидатов в порядке created_at ASC, id ASC; total — общее
+число совпадений, до ограничения. exclude_client_id исключает саму карточку
+при редактировании. Пустой запрос возвращает items=[], total=0.
+
+Достаточно одного точного совпадения после нормализации:
+display_name/email — нижний регистр и схлопывание пробелов; phone — только
+цифры 0–9; tax_id — нижний регистр без пробелов. Пустые нормализованные значения
+не участвуют в сравнениях. Проверка включает архивных клиентов и оба типа.
+Она не выполняет нечёткий поиск, преобразование кодов страны или объединение.
+
+ClientMutationResponse добавляет duplicate_warning=null, если совпадений нет,
+или объект той же формы items/total. Предупреждение вычисляется по итоговой
+карточке после создания/PATCH с исключением её ID. Сохранение не блокируется,
+автоматического объединения/удаления нет. Предупреждение не хранится в БД
+и не гарантирует обнаружение одновременно создаваемых записей.
 
 Архивирование возвращает 200/ClientResponse, атомарно задаёт status='archived'
 и archived_at UTC, не удаляет клиента или контакты. Повторный запрос возвращает
