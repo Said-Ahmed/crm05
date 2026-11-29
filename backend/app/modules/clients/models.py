@@ -1,7 +1,7 @@
 from enum import StrEnum
 from uuid import UUID
 
-from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Index, String, Text, text
+from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Index, String, Text, UniqueConstraint, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.shared.models import ArchiveMixin, Base, TimestampMixin, UUIDMixin
 
@@ -48,6 +48,7 @@ class Contact(UUIDMixin, TimestampMixin, ArchiveMixin, Base):
     __tablename__ = "contacts"
     __table_args__ = (
         CheckConstraint("length(trim(first_name)) > 0", name="first_name_not_blank"),
+        UniqueConstraint("id", "client_id", name="uq_contacts_id_client_id"),
         Index("uq_contacts_active_primary", "client_id", unique=True,
               postgresql_where=text("is_primary AND archived_at IS NULL")),
     )

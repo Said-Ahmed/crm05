@@ -67,6 +67,8 @@ def update_contact(db, contact_id, payload, actor):
     changed = {key: value for key, value in changes.items() if getattr(contact, key) != value}
     if not changed:
         return contact
+    if target_client != contact.client_id and repo.contact_has_deals(db, contact.id):
+        raise DomainError("CONTACT_IN_USE", "Нельзя перенести или отвязать контакт, связанный со сделкой", 409)
     old = snapshot(contact)
     if changes.get("is_primary", contact.is_primary):
         demote_primary(db, target_client, actor, contact.id)

@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 from app.api.v1.endpoints.health import router as health_router
 from app.core.exceptions import ErrorResponse
+from app.modules.settings.currency_router import router as currency_router
 from app.modules.deals.stage_router import router as stages_router
 from app.modules.auth.router import router as auth_router
 from app.modules.users.router import router as users_router
@@ -19,3 +20,5 @@ router.include_router(clients_router)
 router.include_router(contacts_router)
 
 router.include_router(stages_router)
+
+router.include_router(currency_router)

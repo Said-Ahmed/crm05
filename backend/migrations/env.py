@@ -6,7 +6,8 @@ from app.modules.users.models import User
 from app.modules.auth.models import UserSession
 from app.modules.audit.models import AuditLog
 from app.modules.clients.models import Client, Contact
-from app.modules.deals.models import DealStage
+from app.modules.deals.models import DealStage, Deal
+from app.modules.settings.models import CompanySettings
 
 # Import module models here when introduced.
 target_metadata = Base.metadata

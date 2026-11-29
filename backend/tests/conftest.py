@@ -63,3 +63,31 @@ def db_client(app, db_session):
     app.dependency_overrides[get_db] = lambda: db_session
     with TestClient(app, raise_server_exceptions=False) as test_client:
         yield test_client
+
+
+@pytest.fixture
+def deal_data(db_session):
+    from app.modules.users.models import User
+    from app.modules.clients.models import Client, Contact
+    from app.modules.deals.models import DealStage, Deal
+    from sqlalchemy import select
+    from uuid import uuid4
+    admin = User(email=f"{uuid4()}@example.com", full_name="Admin", role="admin", password_hash="test-only")
+    owner = User(email=f"{uuid4()}@example.com", full_name="Sales", role="sales", password_hash="test-only")
+    db_session.add_all([admin, owner]); db_session.flush()
+    client = Client(client_type="company", display_name="Company", created_by=admin.id)
+    other = Client(client_type="company", display_name="Other", created_by=admin.id)
+    db_session.add_all([client, other]); db_session.flush()
+    contact = Contact(first_name="Contact", client_id=client.id)
+    other_contact = Contact(first_name="Other", client_id=other.id)
+    unlinked = Contact(first_name="Unlinked")
+    db_session.add_all([contact, other_contact, unlinked]); db_session.flush()
+    stage = db_session.scalar(select(DealStage).where(DealStage.code == "new"))
+    second = db_session.scalar(select(DealStage).where(DealStage.code == "negotiation"))
+    def make(**changes):
+        row = Deal(title="Сделка", client_id=client.id, owner_user_id=owner.id, stage_id=stage.id, created_by=admin.id)
+        for key, value in changes.items(): setattr(row, key, value)
+        db_session.add(row); db_session.flush()
+        return row
+    return dict(admin=admin, owner=owner, client=client, other=other, contact=contact,
+                other_contact=other_contact, unlinked=unlinked, stage=stage, second=second, make=make)

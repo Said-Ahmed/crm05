@@ -1,6 +1,6 @@
 from sqlalchemy import func, select, text
 from app.modules.audit.models import AuditLog
-from app.modules.deals.models import DealStage
+from app.modules.deals.models import DealStage, Deal
 
 
 def serialize_changes(db):
@@ -39,3 +39,7 @@ def audit(db, actor_id, action, stage_id, old=None, new=None):
 def add_stage(db, stage):
     db.add(stage)
     db.flush()
+
+
+def deal_count(db, stage_id):
+    return db.scalar(select(func.count()).select_from(Deal).where(Deal.stage_id == stage_id))

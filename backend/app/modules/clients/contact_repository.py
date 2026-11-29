@@ -51,3 +51,8 @@ def add_contact(db, contact):
 def audit(db, actor_id, action, contact_id, old=None, new=None):
     db.add(AuditLog(user_id=actor_id, action=action, entity_type="contact",
                     entity_id=contact_id, old_values=old, new_values=new))
+
+
+def contact_has_deals(db, contact_id):
+    from app.modules.deals.models import Deal
+    return db.scalar(select(Deal.id).where(Deal.contact_id == contact_id).limit(1)) is not None

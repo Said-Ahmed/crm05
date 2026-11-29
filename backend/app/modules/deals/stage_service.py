@@ -99,6 +99,10 @@ def reorder_stages(db, actor, payload):
 
 def set_active(db, actor, stage_id, active):
     stage = find_stage(admin_write(db, actor), stage_id)
+    if not active:
+        count = repo.deal_count(db, stage_id)
+        if count:
+            raise DomainError("STAGE_IN_USE", f"Этап используется в сделках: {count}. Перенесите их на другой активный этап", 409)
     if stage.is_active != active:
         old = snapshot(stage)
         stage.is_active = active
