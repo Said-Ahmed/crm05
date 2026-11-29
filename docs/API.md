@@ -4,8 +4,8 @@
 **Формат:** JSON, кроме загрузки/скачивания файлов  
 **Документация:** OpenAPI/Swagger генерируется FastAPI
 
-Статус реализации на 2026-11-28: подключены health, auth, users, clients, contacts.
-Настройки/валюты, сделки/этапы, пользовательские документы/договоры, счета,
+Статус реализации на 2026-11-29: подключены health, auth, users, clients, contacts, deal-stages.
+Настройки/валюты, сделки, пользовательские документы/договоры, счета,
 Dashboard, GET /audit-logs и reset-password ещё не реализованы.
 Таблицы будущих endpoint ниже описывают целевой контракт, а не наличие маршрутов.
 Текущий срез и согласованные нерешённые вопросы: [HANDOFF.md](HANDOFF.md).
@@ -326,9 +326,52 @@ is_primary=false; повторный вызов не меняет дату и а
 | PATCH | `/deal-stages/{stage_id}` | Переименовать/изменить свойства в пределах правил (admin) |
 | PATCH | `/deal-stages/reorder` | Изменить порядок (admin) |
 | POST | `/deal-stages/{stage_id}/activate` | Активировать (admin) |
-| POST | `/deal-stages/{stage_id}/deactivate` | Деактивировать при отсутствии сделок (admin) |
+| POST | `/deal-stages/{stage_id}/deactivate` | Деактивировать этап (admin; проверка сделок — отложенная CRM-102) |
 
 Нельзя через API создавать вторые `is_won`/`is_lost` этапы, менять терминальные флаги или удалять системные конечные этапы. Операции администратора валидируются на Backend.
+
+Реализовано CRM-093—CRM-101. Миграция 0005 автоматически создаёт пять начальных
+активных системных этапов. GET /deal-stages доступен всем активным ролям:
+page >= 1 (default 1), page_size 1–100 (default 20), не выше MAX_PAGE_SIZE;
+include_inactive=false по умолчанию. include_inactive=true разрешён только admin,
+manager/sales получают 403. Ответ 200: {items:[StageResponse],total,page,page_size}.
+total считается после фильтра активности, до пагинации. Порядок — position ASC,
+id ASC; позиции учитывают и неактивные этапы. На странице за пределами — items=[].
+StageResponse: id UUID, code, name, position, is_active, is_won, is_lost,
+is_system, created_at/updated_at UTC. Отдельного GET /deal-stages/{id} нет.
+
+Все изменения требуют admin, действующей cookie-сессии и X-CSRF-Token:
+
+- POST /deal-stages: {"code":"qualification","name":"Квалификация"}, 201/StageResponse.
+  code — 1–50 символов, lowercase ASCII [a-z][a-z0-9_]*; name — 1–120 символов
+  после trim. Создаётся активный обычный несистемный этап после всех обычных,
+  перед won/lost; позиции конечных этапов сдвигаются атомарно.
+- PATCH /deal-stages/{id}: только обязательное name; 200/StageResponse.
+  Можно переименовать и системный этап; code и тип остаются неизменными.
+  Прежнее имя не создаёт нового аудита и не меняет updated_at.
+- PATCH /deal-stages/reorder: {"stage_ids":["UUID",...]}. Передать полную
+  перестановку обычных этапов, включая неактивные; won/lost не передавать.
+  200 — массив всех StageResponse в новом порядке. Обычные этапы получают
+  позиции 1..N, затем won, lost. Прежний порядок — без дополнительного аудита.
+- POST activate/deactivate: без тела, 200/StageResponse. Повторный запрос
+  идемпотентен. Активация/деактивация не меняет позицию, code или terminal flags;
+  это относится и к системным этапам. DELETE не предоставляется (405).
+
+409/STAGE_CODE_RESERVED — попытка создать код new/negotiation/commercial_offer/
+won/lost; 409/STAGE_CODE_EXISTS — занятый пользовательский code.
+409/STAGE_ORDER_CONFLICT — неполная/устаревшая перестановка, неизвестный UUID
+или конечный этап в stage_ids. Повтор UUID в перестановке — 422.
+Неизвестный UUID этапа в операции — 404/NOT_FOUND; неверный UUID/поля/пагинация —
+422/VALIDATION_ERROR. Неизвестные поля DTO, включая position/is_system/is_won/
+is_lost/is_active в PATCH, запрещены. Отсутствие сессии — 401, запрещённая роль —
+403, неверный CSRF/Origin — 403/CSRF_FAILED. Изменения и аудит — один commit.
+
+CRM-102 по прямому решению владельца отложена после модели и связей сделки
+(CRM-103—CRM-107), до API создания/перемещения сделок. Таблицы deals ещё нет,
+поэтому проверка привязанных сделок и счётчик блокирующих записей сейчас
+не заявляются реализованными. Их нужно подключить к deactivate до CRM-112/120;
+не переносить текущий сценарий в модуль с реальными сделками без этой проверки.
+
 
 ## 7. Сделки
 
