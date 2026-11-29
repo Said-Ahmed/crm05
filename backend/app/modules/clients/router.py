@@ -14,6 +14,8 @@ from app.modules.clients.models import ClientStatus, ClientType
 from app.modules.clients.schemas import ContactList
 from app.modules.clients import contact_service
 from app.modules.users.models import Role
+from app.modules.deals.schemas import DealList
+from app.modules.deals import service as deal_service
 
 router = APIRouter(prefix="/clients", tags=["clients"])
 
@@ -69,3 +71,12 @@ def update_client(client_id: UUID, payload: ClientUpdate,
 def archive_client(client_id: UUID, db: Session = Depends(get_db),
                    actor=Depends(require_roles(Role.ADMIN, Role.MANAGER))):
     return service.archive_client(db, client_id, actor)
+
+
+@router.get("/{client_id}/deals", response_model=DealList)
+def client_deals(client_id: UUID, page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100),
+                 db: Session = Depends(get_db), actor=Depends(current_user),
+                 settings: Settings = Depends(get_settings)):
+    if page_size > settings.max_page_size:
+        raise DomainError("VALIDATION_ERROR", "Превышен максимальный размер страницы", 422)
+    return deal_service.client_deals(db, client_id, page, page_size, actor)

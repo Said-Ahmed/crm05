@@ -1,3 +1,4 @@
+import { ClientDealsPanel } from '../deals/ClientDealsPanel.jsx'
 import { Link as RouterLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Alert, Box, Button, Container, Link, Paper, Stack, Tab, Tabs, Typography } from '@mui/material'
@@ -15,7 +16,7 @@ export function ClientDetailPage() {
   const navigate = useNavigate()
   const [search, setSearch] = useSearchParams()
   const listUrl = listReturnUrl(location.state)
-  const tab = search.get('tab') === 'contacts' ? 'contacts' : 'general'
+  const tab = ['contacts', 'deals'].includes(search.get('tab')) ? search.get('tab') : 'general'
   const query = useQuery({ queryKey: ['client', clientId], queryFn: ({ signal }) => getClient(clientId, signal), retry: false })
   useSessionError(query.error)
   const record = query.data
@@ -43,6 +44,7 @@ export function ClientDetailPage() {
       <Tabs variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile value={tab} onChange={changeTab} aria-label="Карточка клиента" sx={{ mb: 3 }}>
         <Tab value="general" label="Общая информация" id="client-general-tab" aria-controls="client-general-panel" />
         <Tab value="contacts" label="Контактные лица" id="client-contacts-tab" aria-controls="client-contacts-panel" />
+        <Tab value="deals" label="Сделки" id="client-deals-tab" aria-controls="client-deals-panel" />
       </Tabs>
       <Box role="tabpanel" tabIndex={0} id="client-general-panel" aria-labelledby="client-general-tab" hidden={tab !== 'general'}>
         {tab === 'general' && <Paper variant="outlined" sx={{ p: 3 }}><Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '200px minmax(0, 1fr)' }, gap: 2 }}>
@@ -54,6 +56,9 @@ export function ClientDetailPage() {
       </Box>
       <Box role="tabpanel" tabIndex={0} id="client-contacts-panel" aria-labelledby="client-contacts-tab" hidden={tab !== 'contacts'}>
         {tab === 'contacts' && <ContactsPanel key={clientId} record={record} />}
+      </Box>
+      <Box role="tabpanel" tabIndex={0} id="client-deals-panel" aria-labelledby="client-deals-tab" hidden={tab !== 'deals'}>
+        {tab === 'deals' && <ClientDealsPanel key={clientId} record={record} />}
       </Box>
     </>}
   </Container>

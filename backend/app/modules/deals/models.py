@@ -86,3 +86,7 @@ class DealStageHistory(UUIDMixin, Base):
     changed_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
     reason: Mapped[str | None] = mapped_column(Text)
     changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("now()"))
+
+    actor = relationship(User, foreign_keys=[changed_by])
+    previous_stage = relationship(DealStage, foreign_keys=[previous_stage_id])
+    new_stage = relationship(DealStage, foreign_keys=[new_stage_id])

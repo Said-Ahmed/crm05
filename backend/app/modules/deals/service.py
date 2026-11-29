@@ -120,6 +120,7 @@ def update_deal(db, deal_id, payload, actor):
     for key, value in changed.items():
         setattr(deal, key, value)
     db.flush()
+    repo.expire_labels(db, deal)
     repo.audit(db, actor.id, "deal.updated", deal.id, old, snapshot(deal))
     db.commit()
     return deal
@@ -161,6 +162,7 @@ def change_stage(db, deal_id, payload, actor):
     deal.closed_at = closed_at
     deal.lost_reason = lost_reason
     db.flush()
+    repo.expire_labels(db, deal)
     repo.add_history(db, deal, previous, actor.id, timestamp, lost_reason)
     repo.audit(db, actor.id, "deal.stage_changed", deal.id, old, snapshot(deal))
     db.commit()
@@ -180,3 +182,22 @@ def archive_deal(db, deal_id, actor):
     repo.audit(db, actor.id, "deal.archived", deal.id, old, snapshot(deal))
     db.commit()
     return deal
+
+
+def deal_options(db, actor):
+    check_roles(actor, *Role)
+    currency = repo.default_currency(db)
+    if currency is None:
+        raise DomainError("SETTINGS_UNAVAILABLE", "Настройки компании недоступны", 503)
+    return dict(default_currency=currency)
+
+
+def owner_options(db, page, page_size, actor, q=None):
+    check_roles(actor, Role.ADMIN, Role.MANAGER)
+    return repo.owner_options(db, page, page_size, q)
+
+
+def client_deals(db, client_id, page, page_size, actor):
+    from app.modules.clients.service import get_client
+    get_client(db, client_id, actor)
+    return list_deals(db, page, page_size, actor, client_id=client_id)

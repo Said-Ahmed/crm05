@@ -1,3 +1,6 @@
+import { DealsPage } from './modules/deals/DealsPage.jsx'
+import { DealFormPage } from './modules/deals/DealFormPage.jsx'
+import { DealDetailPage } from './modules/deals/DealDetailPage.jsx'
 import { Navigate, Route, Routes, Link } from 'react-router-dom'
 import { Box, Button, CssBaseline, ThemeProvider, createTheme } from '@mui/material'
 import { SessionGate } from './modules/auth/SessionGate.jsx'
@@ -22,6 +25,10 @@ export default function App() {
       <Route path="/clients/new/:type" element={<SessionGate><ClientFormPage /></SessionGate>} />
       <Route path="/clients/:clientId/edit" element={<SessionGate><ClientFormPage /></SessionGate>} />
       <Route path="/clients/:clientId" element={<SessionGate><ClientDetailPage /></SessionGate>} />
+      <Route path="/deals" element={<SessionGate><DealsPage /></SessionGate>} />
+      <Route path="/deals/new" element={<SessionGate><DealFormPage /></SessionGate>} />
+      <Route path="/deals/:dealId/edit" element={<SessionGate><DealFormPage /></SessionGate>} />
+      <Route path="/deals/:dealId" element={<SessionGate><DealDetailPage /></SessionGate>} />
       <Route path="*" element={<Box component="main" id="main-content" tabIndex={-1} sx={{ p: 4 }}>
         <PageHeading>Страница не найдена</PageHeading>
         <Button component={Link} to="/clients">К списку клиентов</Button>

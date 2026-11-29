@@ -210,7 +210,7 @@ test('pagination and contact tab preserve return URL and do not call unavailable
   await screen.findByText('На этой странице контактов нет.')
   expect(screen.getByRole('link', { name: /К списку клиентов/ })).toHaveAttribute('href', '/clients?status=active&page=2')
   expect(calls.some(({ url }) => /deals|documents|invoices/.test(url.pathname))).toBe(false)
-  expect(screen.getAllByRole('tab')).toHaveLength(2)
+  expect(screen.getAllByRole('tab')).toHaveLength(3)
 })
 
 test('client type and status can be edited without erasing fields hidden by type', async () => {

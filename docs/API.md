@@ -128,8 +128,8 @@ manager/sales получают 403; неавторизованный запро�
 Ответ 200: items/total/page/page_size. Элемент: code, name, symbol.
 Порядок: RUB («Российский рубль», ₽), EUR («Евро», €), USD («Доллар США», $).
 Это централизованный поддерживаемый набор ISO 4217, без конвертации.
-GET/PATCH /settings/company пока не реализованы; минимальная company_settings
-нужна только как настоящий источник валюты новых сделок.
+GET/PATCH /settings/company пока не реализованы. GET /deals/options читает
+минимальную company_settings и возвращает default_currency для формы сделки.
 
 ## 5. Клиенты
 
@@ -492,6 +492,34 @@ CONTACT_ARCHIVED, CONTACT_CLIENT_MISMATCH, STAGE_INACTIVE, DEAL_ARCHIVED —
 причина проигрыша; остальные ошибки схемы/фильтров — 422/VALIDATION_ERROR.
 Деньги в ответах — десятичные строки. Float/bool/NaN/Infinity/отрицательные суммы,
 переполнение и лишние дробные знаки входных денег отклоняются.
+
+### Зависимости интерфейса CRM-126—CRM-144/087
+
+GET /deals/options — любая активная роль, ответ {"default_currency":"RUB"}
+(реальное текущее значение company_settings). Если строка отсутствует —
+503/SETTINGS_UNAVAILABLE. Изменение настроек через этот маршрут невозможно.
+GET /deals/options/owners — только admin/manager; page/page_size с обычными
+ограничениями, q до 200 символов — буквальная подстрока full_name. Возвращает
+items/total/page/page_size, элементы только id/full_name активных пользователей,
+порядок full_name ASC/id ASC. Email, роль, хеш пароля и сессии не выдаются.
+Sales получает 403, без сессии — 401. Справочник не меняет права GET /users.
+
+CRM-070: GET /clients/{client_id}/deals — любой активный пользователь,
+items/total/page/page_size, page>=1, page_size 1–100 и не выше MAX_PAGE_SIZE.
+Клиент должен существовать (иначе 404); архивный клиент доступен для чтения.
+Admin/manager видят все сделки клиента, sales — только свои; scope применяется
+до count/page. Архивные сделки включены, порядок created_at DESC/id ASC.
+Маршрут используется вкладкой CRM-087, без пустых заглушек и без нового scope.
+
+Ответы карточки/создания/PATCH/stage/archive и элементы списков сделок дополнены
+полями client_name, owner_name, stage_name, contact_first_name/contact_last_name
+(nullable). Элементы истории дополнены changed_by_name, previous_stage_name
+(nullable), new_stage_name. Это текущие названия связанных записей, не исторический
+snapshot имени; UUID и поля истории остаются источником идентичности.
+Поля доступны только после проверки scope сделки. Списки используют eager JOIN,
+чтобы получение подписей не вызывало N+1. Входные DTO эти поля не принимают;
+снимки аудита сохраняют прежний набор DealResponse без вычисленных подписей.
+
 
 
 ## 8. Документы

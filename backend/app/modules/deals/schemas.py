@@ -1,7 +1,7 @@
 from typing import Annotated, Literal
 from datetime import date
 from uuid import UUID
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AliasPath, AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 from app.shared.currencies import CurrencyCode
 from app.modules.deals.validation import DealAmount
 
@@ -76,8 +76,17 @@ class DealStageChange(BaseModel):
     lost_reason: str | None = Field(default=None, min_length=1)
 
 
+class DealView(DealResponse):
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+    client_name: str = Field(validation_alias=AliasPath("client", "display_name"))
+    owner_name: str = Field(validation_alias=AliasPath("owner", "full_name"))
+    stage_name: str = Field(validation_alias=AliasPath("stage", "name"))
+    contact_first_name: str | None = Field(default=None, validation_alias=AliasPath("contact", "first_name"))
+    contact_last_name: str | None = Field(default=None, validation_alias=AliasPath("contact", "last_name"))
+
+
 class DealList(BaseModel):
-    items: list[DealResponse]
+    items: list[DealView]
     total: int
     page: int
     page_size: int
@@ -94,8 +103,31 @@ class HistoryResponse(BaseModel):
     changed_at: AwareDatetime
 
 
+class HistoryView(HistoryResponse):
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+    changed_by_name: str = Field(validation_alias=AliasPath("actor", "full_name"))
+    previous_stage_name: str | None = Field(default=None, validation_alias=AliasPath("previous_stage", "name"))
+    new_stage_name: str = Field(validation_alias=AliasPath("new_stage", "name"))
+
+
 class HistoryList(BaseModel):
-    items: list[HistoryResponse]
+    items: list[HistoryView]
+    total: int
+    page: int
+    page_size: int
+
+
+class DealOptions(BaseModel):
+    default_currency: CurrencyCode
+
+
+class OwnerOption(BaseModel):
+    id: UUID
+    full_name: str
+
+
+class OwnerOptions(BaseModel):
+    items: list[OwnerOption]
     total: int
     page: int
     page_size: int

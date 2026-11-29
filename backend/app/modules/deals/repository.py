@@ -1,5 +1,6 @@
 from datetime import datetime, time, timezone
 from sqlalchemy import func, select
+from sqlalchemy.orm import joinedload
 from app.core.permissions import ownership_filter
 from app.modules.audit.models import AuditLog
 from app.modules.clients.models import Client, Contact
@@ -7,10 +8,13 @@ from app.modules.deals.models import Deal, DealStage, DealStageHistory
 from app.modules.users.models import User
 
 
+DEAL_LABELS = (joinedload(Deal.client), joinedload(Deal.owner), joinedload(Deal.contact), joinedload(Deal.stage))
+
+
 def get_deal(db, deal_id, actor, lock=False):
-    query = select(Deal).where(Deal.id == deal_id, ownership_filter(actor, Deal.owner_user_id))
+    query = select(Deal).options(*DEAL_LABELS).where(Deal.id == deal_id, ownership_filter(actor, Deal.owner_user_id))
     if lock:
-        query = query.with_for_update().execution_options(populate_existing=True)
+        query = query.with_for_update(of=Deal).execution_options(populate_existing=True)
     return db.scalar(query)
 
 
@@ -60,7 +64,7 @@ def list_deals(db, actor, page, page_size, q=None, client_id=None, owner_user_id
     column = columns[sort_by]
     order = column.desc() if sort_order == "desc" else column.asc()
     total = db.scalar(select(func.count()).select_from(Deal).where(*conditions))
-    items = db.scalars(select(Deal).where(*conditions).order_by(order.nulls_last(), Deal.id)
+    items = db.scalars(select(Deal).options(*DEAL_LABELS).where(*conditions).order_by(order.nulls_last(), Deal.id)
                        .offset((page - 1) * page_size).limit(page_size)).all()
     return items, total
 
@@ -69,7 +73,9 @@ def list_history(db, deal_id, actor, page, page_size):
     conditions = (DealStageHistory.deal_id == deal_id, ownership_filter(actor, Deal.owner_user_id))
     total = db.scalar(select(func.count()).select_from(DealStageHistory)
                       .join(Deal, Deal.id == DealStageHistory.deal_id).where(*conditions))
-    items = db.scalars(select(DealStageHistory).join(Deal, Deal.id == DealStageHistory.deal_id).where(*conditions)
+    items = db.scalars(select(DealStageHistory).options(
+        joinedload(DealStageHistory.actor), joinedload(DealStageHistory.previous_stage),
+        joinedload(DealStageHistory.new_stage)).join(Deal, Deal.id == DealStageHistory.deal_id).where(*conditions)
                        .order_by(DealStageHistory.changed_at, DealStageHistory.id)
                        .offset((page - 1) * page_size).limit(page_size)).all()
     return items, total
@@ -84,3 +90,24 @@ def add_history(db, deal, previous_stage_id, actor_id, timestamp, reason=None):
     db.add(DealStageHistory(deal_id=deal.id, previous_stage_id=previous_stage_id,
                            new_stage_id=deal.stage_id, changed_by=actor_id,
                            changed_at=timestamp, reason=reason))
+
+
+def default_currency(db):
+    from app.modules.settings.models import CompanySettings
+    return db.scalar(select(CompanySettings.default_currency).where(CompanySettings.id == 1))
+
+
+def owner_options(db, page, page_size, q=None):
+    conditions = [User.is_active]
+    if q and q.strip():
+        term = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        conditions.append(User.full_name.ilike(f"%{term}%", escape="\\"))
+    total = db.scalar(select(func.count()).select_from(User).where(*conditions))
+    rows = db.execute(select(User.id, User.full_name).where(*conditions).order_by(User.full_name, User.id)
+                      .offset((page - 1) * page_size).limit(page_size)).mappings().all()
+    return dict(items=[dict(row) for row in rows], total=total, page=page, page_size=page_size)
+
+
+def expire_labels(db, deal):
+    # FK assignments do not automatically expire already eager-loaded relations.
+    db.expire(deal, ["client", "contact", "owner", "stage"])

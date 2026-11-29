@@ -10,7 +10,7 @@ from app.core.exceptions import DomainError
 from app.modules.auth.dependencies import current_user
 from app.modules.auth.router import verify_csrf
 from app.modules.deals import service
-from app.modules.deals.schemas import DealCreate, DealUpdate, DealResponse, DealList, DealSort, HistoryList, DealStageChange
+from app.modules.deals.schemas import DealCreate, DealUpdate, DealView, DealList, DealSort, HistoryList, DealStageChange, DealOptions, OwnerOptions
 from app.modules.deals.validation import MAX_AMOUNT
 from app.shared.currencies import CurrencyCode
 
@@ -25,7 +25,7 @@ def pagination(page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=1
     return page, page_size
 
 
-@router.post("", status_code=201, response_model=DealResponse, dependencies=[Depends(verify_csrf)])
+@router.post("", status_code=201, response_model=DealView, dependencies=[Depends(verify_csrf)])
 def create_deal(payload: DealCreate, db: Session = Depends(get_db), actor=Depends(current_user)):
     return service.create_deal(db, payload, actor)
 
@@ -44,12 +44,23 @@ def list_deals(paging=Depends(pagination), q: str | None = Query(None, max_lengt
                               sort_by=sort_by, sort_order=sort_order)
 
 
-@router.get("/{deal_id}", response_model=DealResponse)
+@router.get("/options", response_model=DealOptions)
+def deal_options(db: Session = Depends(get_db), actor=Depends(current_user)):
+    return service.deal_options(db, actor)
+
+
+@router.get("/options/owners", response_model=OwnerOptions)
+def owner_options(paging=Depends(pagination), q: str | None = Query(None, max_length=200),
+                  db: Session = Depends(get_db), actor=Depends(current_user)):
+    return service.owner_options(db, *paging, actor, q)
+
+
+@router.get("/{deal_id}", response_model=DealView)
 def get_deal(deal_id: UUID, db: Session = Depends(get_db), actor=Depends(current_user)):
     return service.get_deal(db, deal_id, actor)
 
 
-@router.patch("/{deal_id}", response_model=DealResponse, dependencies=[Depends(verify_csrf)])
+@router.patch("/{deal_id}", response_model=DealView, dependencies=[Depends(verify_csrf)])
 def update_deal(deal_id: UUID, payload: DealUpdate, db: Session = Depends(get_db), actor=Depends(current_user)):
     return service.update_deal(db, deal_id, payload, actor)
 
@@ -59,11 +70,11 @@ def stage_history(deal_id: UUID, paging=Depends(pagination), db: Session = Depen
     return service.list_history(db, deal_id, *paging, actor)
 
 
-@router.patch("/{deal_id}/stage", response_model=DealResponse, dependencies=[Depends(verify_csrf)])
+@router.patch("/{deal_id}/stage", response_model=DealView, dependencies=[Depends(verify_csrf)])
 def change_stage(deal_id: UUID, payload: DealStageChange, db: Session = Depends(get_db), actor=Depends(current_user)):
     return service.change_stage(db, deal_id, payload, actor)
 
 
-@router.post("/{deal_id}/archive", response_model=DealResponse, dependencies=[Depends(verify_csrf)])
+@router.post("/{deal_id}/archive", response_model=DealView, dependencies=[Depends(verify_csrf)])
 def archive_deal(deal_id: UUID, db: Session = Depends(get_db), actor=Depends(current_user)):
     return service.archive_deal(db, deal_id, actor)

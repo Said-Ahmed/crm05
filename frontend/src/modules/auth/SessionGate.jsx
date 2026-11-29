@@ -1,3 +1,4 @@
+import { NavLink } from 'react-router-dom'
 import { useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
@@ -61,7 +62,10 @@ export function SessionGate({ children }) {
   return <>
     <AppBar position="static" color="inherit" elevation={0} sx={{ borderBottom: '1px solid', borderColor: 'divider' }}>
       <Toolbar sx={{ gap: 1, py: 1, flexWrap: 'wrap' }}>
-        <Typography color="primary" sx={{ flexGrow: 1, fontWeight: 800 }}>CRM / Клиенты</Typography>
+        <Typography color="primary" sx={{ flexGrow: 1, fontWeight: 800 }}>CRM</Typography>
+        <Box component="nav" aria-label="Основная навигация" sx={{ display: 'flex', gap: 1 }}>
+          <Button component={NavLink} to="/clients">Клиенты</Button><Button component={NavLink} to="/deals">Сделки</Button>
+        </Box>
         <Typography variant="body2" sx={{ minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere' }}>{session.data.full_name}</Typography>
         <Button sx={{ flexShrink: 0 }} onClick={() => exit.mutate()} disabled={exit.isPending}>{exit.isPending ? 'Выходим…' : 'Выйти'}</Button>
       </Toolbar>
