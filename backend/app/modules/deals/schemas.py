@@ -1,7 +1,14 @@
 from typing import Annotated, Literal
 from datetime import date
 from uuid import UUID
-from pydantic import AliasPath, AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    AliasPath,
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    model_validator,
+)
 from app.shared.currencies import CurrencyCode
 from app.modules.deals.validation import DealAmount
 
@@ -27,7 +34,9 @@ class DealResponse(BaseModel):
 
 
 Title = Annotated[str, Field(min_length=1, max_length=250)]
-DealSort = Literal["created_at", "updated_at", "title", "amount", "currency", "expected_close_date"]
+DealSort = Literal[
+    "created_at", "updated_at", "title", "amount", "currency", "expected_close_date"
+]
 
 
 class DealCreate(BaseModel):
@@ -81,8 +90,12 @@ class DealView(DealResponse):
     client_name: str = Field(validation_alias=AliasPath("client", "display_name"))
     owner_name: str = Field(validation_alias=AliasPath("owner", "full_name"))
     stage_name: str = Field(validation_alias=AliasPath("stage", "name"))
-    contact_first_name: str | None = Field(default=None, validation_alias=AliasPath("contact", "first_name"))
-    contact_last_name: str | None = Field(default=None, validation_alias=AliasPath("contact", "last_name"))
+    contact_first_name: str | None = Field(
+        default=None, validation_alias=AliasPath("contact", "first_name")
+    )
+    contact_last_name: str | None = Field(
+        default=None, validation_alias=AliasPath("contact", "last_name")
+    )
 
 
 class DealList(BaseModel):
@@ -106,7 +119,9 @@ class HistoryResponse(BaseModel):
 class HistoryView(HistoryResponse):
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
     changed_by_name: str = Field(validation_alias=AliasPath("actor", "full_name"))
-    previous_stage_name: str | None = Field(default=None, validation_alias=AliasPath("previous_stage", "name"))
+    previous_stage_name: str | None = Field(
+        default=None, validation_alias=AliasPath("previous_stage", "name")
+    )
     new_stage_name: str = Field(validation_alias=AliasPath("new_stage", "name"))
 
 

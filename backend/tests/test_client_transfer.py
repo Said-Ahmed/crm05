@@ -16,8 +16,12 @@ from test_client_api import client_actor, create, csrf
 
 
 def upload(client, data, filename="clients.csv", mime="text/csv", **params):
-    return client.post("/api/v1/clients/import", headers=csrf(client),
-                       params=params, files={"file": (filename, data, mime)})
+    return client.post(
+        "/api/v1/clients/import",
+        headers=csrf(client),
+        params=params,
+        files={"file": (filename, data, mime)},
+    )
 
 
 def xlsx(rows):
@@ -36,6 +40,7 @@ def transfer_context(db_client, client_actor):
         actor, token = client_actor(role)
         db_client.cookies.set("crm_session", token)
         return actor
+
     return prepare
 
 
@@ -43,10 +48,16 @@ def transfer_context(db_client, client_actor):
 @pytest.mark.parametrize("role", ["admin", "manager"])
 def test_preview_and_apply(db_client, db_session, transfer_context, format, role):
     actor = transfer_context(role)
-    rows = [["client_type", "display_name", "tax_id"], ["company", "Компания", "00123"],
-            ["individual", "Иван", "00456"]]
-    data = ("client_type,display_name,tax_id\ncompany,Компания,00123\nindividual,Иван,00456\n".encode()
-            if format == "csv" else xlsx(rows))
+    rows = [
+        ["client_type", "display_name", "tax_id"],
+        ["company", "Компания", "00123"],
+        ["individual", "Иван", "00456"],
+    ]
+    data = (
+        "client_type,display_name,tax_id\ncompany,Компания,00123\nindividual,Иван,00456\n".encode()
+        if format == "csv"
+        else xlsx(rows)
+    )
     mime = "text/csv" if format == "csv" else XLSX_MIME
     report = upload(db_client, data, f"clients.{format}", mime).json()
     assert report["dry_run"] and report["can_import"]
@@ -88,9 +99,17 @@ def test_duplicate_confirmation(db_client, db_session, transfer_context):
 @pytest.mark.parametrize("format", ["csv", "xlsx"])
 def test_export_filter_and_safe_cells(db_client, transfer_context, role, format):
     transfer_context(role)
-    create(db_client, display_name="=HYPERLINK(test)", phone="+79991234567", tax_id="00123", status="active")
+    create(
+        db_client,
+        display_name="=HYPERLINK(test)",
+        phone="+79991234567",
+        tax_id="00123",
+        status="active",
+    )
     create(db_client, display_name="Other", status="potential")
-    result = db_client.get("/api/v1/clients/export", params={"format": format, "status": "active"})
+    result = db_client.get(
+        "/api/v1/clients/export", params={"format": format, "status": "active"}
+    )
     assert result.status_code == 200
     assert result.headers["cache-control"] == "no-store"
     if format == "csv":
@@ -128,18 +147,30 @@ def test_permissions_and_csrf(db_client, client, transfer_context):
     transfer_context("sales")
     assert upload(db_client, data).status_code == 403
     transfer_context()
-    assert db_client.post("/api/v1/clients/import", files={"file": ("a.csv", data, "text/csv")}).status_code == 403
+    assert (
+        db_client.post(
+            "/api/v1/clients/import", files={"file": ("a.csv", data, "text/csv")}
+        ).status_code
+        == 403
+    )
 
 
-@pytest.mark.parametrize("data,name,mime", [
-    (b"garbage", "a.csv", "text/csv"),
-    (b"client_type,display_name,owner_user_id\ncompany,Test,123\n", "a.csv", "text/csv"),
-    (b"client_type,client_type\ncompany,Test\n", "a.csv", "text/csv"),
-    (b"client_type,display_name\ncompany,Test\n", "a.csv", "application/pdf"),
-    (b"not a zip", "a.xlsx", XLSX_MIME),
-    (b"%PDF", "a.pdf", "application/pdf"),
-    (b"\xff\xfe", "a.csv", "text/csv"),
-])
+@pytest.mark.parametrize(
+    "data,name,mime",
+    [
+        (b"garbage", "a.csv", "text/csv"),
+        (
+            b"client_type,display_name,owner_user_id\ncompany,Test,123\n",
+            "a.csv",
+            "text/csv",
+        ),
+        (b"client_type,client_type\ncompany,Test\n", "a.csv", "text/csv"),
+        (b"client_type,display_name\ncompany,Test\n", "a.csv", "application/pdf"),
+        (b"not a zip", "a.xlsx", XLSX_MIME),
+        (b"%PDF", "a.pdf", "application/pdf"),
+        (b"\xff\xfe", "a.csv", "text/csv"),
+    ],
+)
 def test_bad_files(db_client, transfer_context, data, name, mime):
     transfer_context()
     result = upload(db_client, data, name, mime)
@@ -148,8 +179,15 @@ def test_bad_files(db_client, transfer_context, data, name, mime):
 
 def test_xlsx_formula_and_zip_limits(db_client, transfer_context):
     transfer_context()
-    assert upload(db_client, xlsx([["client_type", "display_name"], ["company", "=1+1"]]),
-                  "a.xlsx", XLSX_MIME).status_code == 400
+    assert (
+        upload(
+            db_client,
+            xlsx([["client_type", "display_name"], ["company", "=1+1"]]),
+            "a.xlsx",
+            XLSX_MIME,
+        ).status_code
+        == 400
+    )
     data = io.BytesIO()
     with ZipFile(data, "w", ZIP_DEFLATED) as archive:
         archive.writestr("large.xml", b"x" * (21 * 1024 * 1024))
@@ -160,11 +198,18 @@ def test_xlsx_entities_rejected(db_client, transfer_context):
     transfer_context()
     original = xlsx([["client_type", "display_name"], ["company", "Test"]])
     output = io.BytesIO()
-    with ZipFile(io.BytesIO(original)) as source, ZipFile(output, "w", ZIP_DEFLATED) as target:
+    with (
+        ZipFile(io.BytesIO(original)) as source,
+        ZipFile(output, "w", ZIP_DEFLATED) as target,
+    ):
         for name in source.namelist():
             content = source.read(name)
             if name == "xl/worksheets/sheet1.xml":
-                content = content.replace(b"<worksheet", b'<!DOCTYPE worksheet [<!ENTITY unsafe "entity">]><worksheet', 1)
+                content = content.replace(
+                    b"<worksheet",
+                    b'<!DOCTYPE worksheet [<!ENTITY unsafe "entity">]><worksheet',
+                    1,
+                )
                 content = content.replace(b"<t>Test</t>", b"<t>&unsafe;</t>")
             target.writestr(name, content)
     result = upload(db_client, output.getvalue(), "a.xlsx", XLSX_MIME)
@@ -176,16 +221,31 @@ def test_csv_bom_semicolon_and_multiline(db_client, transfer_context):
     content = '\ufeffclient_type;display_name;notes\r\ncompany;Тест;"Line one\nLine two"\r\n'.encode()
     result = upload(db_client, content, dry_run="false")
     assert result.status_code == 200 and result.json()["imported_count"] == 1
-    assert db_client.get("/api/v1/clients").json()["items"][0]["notes"] == "Line one\nLine two"
+    assert (
+        db_client.get("/api/v1/clients").json()["items"][0]["notes"]
+        == "Line one\nLine two"
+    )
 
 
 def test_transfer_limits(db_client, app, transfer_context):
     transfer_context()
     settings = get_settings()
-    app.dependency_overrides[get_settings] = lambda: settings.model_copy(update={"max_upload_size_bytes": 10})
-    assert upload(db_client, b"client_type,display_name\ncompany,Test\n").status_code == 413
-    app.dependency_overrides[get_settings] = lambda: settings.model_copy(update={"client_transfer_max_rows": 1})
-    assert upload(db_client, b"client_type,display_name\ncompany,A\ncompany,B\n").status_code == 400
+    app.dependency_overrides[get_settings] = lambda: settings.model_copy(
+        update={"max_upload_size_bytes": 10}
+    )
+    assert (
+        upload(db_client, b"client_type,display_name\ncompany,Test\n").status_code
+        == 413
+    )
+    app.dependency_overrides[get_settings] = lambda: settings.model_copy(
+        update={"client_transfer_max_rows": 1}
+    )
+    assert (
+        upload(
+            db_client, b"client_type,display_name\ncompany,A\ncompany,B\n"
+        ).status_code
+        == 400
+    )
     create(db_client, display_name="One")
     create(db_client, display_name="Two")
     assert db_client.get("/api/v1/clients/export").status_code == 400
@@ -193,14 +253,20 @@ def test_transfer_limits(db_client, app, transfer_context):
 
 def test_batch_rollback(db_client, app, db_session, transfer_context, monkeypatch):
     from app.modules.clients import repository
+
     transfer_context()
     connection = db_session.connection()
+
     def request_db():
-        with Session(bind=connection, join_transaction_mode="create_savepoint") as session:
+        with Session(
+            bind=connection, join_transaction_mode="create_savepoint"
+        ) as session:
             yield session
+
     app.dependency_overrides[get_db] = request_db
     original = repository.add_audit
     calls = 0
+
     def fail(*args, **kwargs):
         nonlocal calls
         original(*args, **kwargs)
@@ -208,8 +274,13 @@ def test_batch_rollback(db_client, app, db_session, transfer_context, monkeypatc
         calls += 1
         if calls == 2:
             raise RuntimeError("simulated batch failure")
+
     monkeypatch.setattr(repository, "add_audit", fail)
-    result = upload(db_client, b"client_type,display_name\ncompany,One\ncompany,Two\n", dry_run="false")
+    result = upload(
+        db_client,
+        b"client_type,display_name\ncompany,One\ncompany,Two\n",
+        dry_run="false",
+    )
     assert result.status_code == 500
     assert db_session.scalar(select(func.count()).select_from(Client)) == 0
     assert db_session.scalar(select(func.count()).select_from(AuditLog)) == 0

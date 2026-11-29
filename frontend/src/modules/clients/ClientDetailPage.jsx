@@ -1,3 +1,5 @@
+import {ClientInvoicesPanel} from '../invoices/ClientInvoicesPanel.jsx'
+import { ClientDocumentsPanel } from '../documents/ContextDocuments.jsx'
 import { ClientDealsPanel } from '../deals/ClientDealsPanel.jsx'
 import { Link as RouterLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -16,7 +18,7 @@ export function ClientDetailPage() {
   const navigate = useNavigate()
   const [search, setSearch] = useSearchParams()
   const listUrl = listReturnUrl(location.state)
-  const tab = ['contacts', 'deals'].includes(search.get('tab')) ? search.get('tab') : 'general'
+  const tab = ['contacts', 'deals', 'documents', 'invoices'].includes(search.get('tab')) ? search.get('tab') : 'general'
   const query = useQuery({ queryKey: ['client', clientId], queryFn: ({ signal }) => getClient(clientId, signal), retry: false })
   useSessionError(query.error)
   const record = query.data
@@ -33,6 +35,7 @@ export function ClientDetailPage() {
       <Stack direction="row" sx={{ alignItems: 'center', gap: 2, mb: 3, flexWrap: 'wrap' }}>
         <Box sx={{ flexGrow: 1, minWidth: 0 }}><PageHeading sx={{ overflowWrap: 'anywhere' }}>{record.display_name}</PageHeading>
           <Typography color="text.secondary">{clientTypes[record.client_type]} · {clientStatuses[record.status]}</Typography></Box>
+        <Button component={RouterLink} to={`/assistant?client_id=${clientId}&action=summary`} variant="outlined">Подготовить справку</Button>
         {!record.archived_at && <Button component={RouterLink} to={`/clients/${clientId}/edit`} state={{ listUrl }} variant="outlined">Редактировать клиента</Button>}
       </Stack>
       {location.state?.success && <Alert severity="success" role="status" onClose={dismissSuccess} closeText="Закрыть сообщение" sx={{ mb: 2 }}>{location.state.success}</Alert>}
@@ -45,6 +48,8 @@ export function ClientDetailPage() {
         <Tab value="general" label="Общая информация" id="client-general-tab" aria-controls="client-general-panel" />
         <Tab value="contacts" label="Контактные лица" id="client-contacts-tab" aria-controls="client-contacts-panel" />
         <Tab value="deals" label="Сделки" id="client-deals-tab" aria-controls="client-deals-panel" />
+        <Tab value="documents" label="Документы" id="client-documents-tab" aria-controls="client-documents-panel" />
+        <Tab value="invoices" label="Счета" id="client-invoices-tab" aria-controls="client-invoices-panel" />
       </Tabs>
       <Box role="tabpanel" tabIndex={0} id="client-general-panel" aria-labelledby="client-general-tab" hidden={tab !== 'general'}>
         {tab === 'general' && <Paper variant="outlined" sx={{ p: 3 }}><Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '200px minmax(0, 1fr)' }, gap: 2 }}>
@@ -59,6 +64,12 @@ export function ClientDetailPage() {
       </Box>
       <Box role="tabpanel" tabIndex={0} id="client-deals-panel" aria-labelledby="client-deals-tab" hidden={tab !== 'deals'}>
         {tab === 'deals' && <ClientDealsPanel key={clientId} record={record} />}
+      </Box>
+      <Box role="tabpanel" tabIndex={0} id="client-documents-panel" aria-labelledby="client-documents-tab" hidden={tab !== 'documents'}>
+        {tab === 'documents' && <ClientDocumentsPanel key={clientId} record={record} />}
+      </Box>
+      <Box role="tabpanel" tabIndex={0} id="client-invoices-panel" aria-labelledby="client-invoices-tab" hidden={tab !== 'invoices'}>
+        {tab === 'invoices' && <ClientInvoicesPanel key={clientId} record={record} />}
       </Box>
     </>}
   </Container>

@@ -4,7 +4,13 @@ import secrets
 from sqlalchemy.orm import Session
 from app.core.config import Settings
 from app.core.exceptions import DomainError
-from app.core.security import DUMMY_HASH, hash_password, hasher, token_hash, verify_password
+from app.core.security import (
+    DUMMY_HASH,
+    hash_password,
+    hasher,
+    token_hash,
+    verify_password,
+)
 from app.modules.auth import repository
 from app.modules.auth.models import UserSession
 
@@ -29,8 +35,11 @@ def authenticate(db: Session, token: str | None, lock=False):
     return session, user
 
 
-def login(db: Session, email: str, password: str, settings: Settings, previous_token=None):
+def login(
+    db: Session, email: str, password: str, settings: Settings, previous_token=None
+):
     from app.modules.users.repository import serialize_user_writes
+
     serialize_user_writes(db)
     user = repository.user_by_email(db, email)
     valid = verify_password(password, user.password_hash if user else DUMMY_HASH)
@@ -50,14 +59,18 @@ def login(db: Session, email: str, password: str, settings: Settings, previous_t
 
 def new_session(db, user_id, settings):
     token = secrets.token_urlsafe(32)
-    session = UserSession(user_id=user_id, session_token_hash=token_hash(token),
-                          expires_at=now() + timedelta(minutes=settings.session_ttl_minutes))
+    session = UserSession(
+        user_id=user_id,
+        session_token_hash=token_hash(token),
+        expires_at=now() + timedelta(minutes=settings.session_ttl_minutes),
+    )
     repository.add_session(db, session)
     return token, session
 
 
 def refresh(db: Session, token: str, settings: Settings):
     from app.modules.users.repository import serialize_user_writes
+
     serialize_user_writes(db)
     session, user = authenticate(db, token, lock=True)
     session.revoked_at = now()
@@ -68,6 +81,7 @@ def refresh(db: Session, token: str, settings: Settings):
 
 def logout(db: Session, token: str):
     from app.modules.users.repository import serialize_user_writes
+
     serialize_user_writes(db)
     session, _ = authenticate(db, token, lock=True)
     session.revoked_at = now()
@@ -76,6 +90,7 @@ def logout(db: Session, token: str):
 
 def change_password(db, user, current_password, new_password):
     from app.modules.users import repository as users_repo
+
     users_repo.serialize_user_writes(db)
     db.refresh(user)
     if not user.is_active:

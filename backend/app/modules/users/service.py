@@ -41,9 +41,15 @@ def create_user(db, payload, actor_id=None, bootstrap=False):
     if bootstrap and repo.admin_exists(db):
         raise DomainError("ADMIN_EXISTS", "Первый администратор уже создан", 409)
     if bootstrap and payload.role.value != "admin":
-        raise DomainError("VALIDATION_ERROR", "Первый пользователь должен быть администратором", 422)
-    user = User(email=str(payload.email).lower(), full_name=payload.full_name,
-                role=payload.role.value, password_hash=hash_password(payload.password.get_secret_value()))
+        raise DomainError(
+            "VALIDATION_ERROR", "Первый пользователь должен быть администратором", 422
+        )
+    user = User(
+        email=str(payload.email).lower(),
+        full_name=payload.full_name,
+        role=payload.role.value,
+        password_hash=hash_password(payload.password.get_secret_value()),
+    )
     try:
         repo.add_user(db, user)
     except IntegrityError as exc:
@@ -51,7 +57,13 @@ def create_user(db, payload, actor_id=None, bootstrap=False):
         if getattr(exc.orig, "sqlstate", None) == "23505":
             raise DomainError("EMAIL_EXISTS", "Email уже используется", 409) from exc
         raise
-    repo.audit(db, actor_id, "user.created", user.id, new={"role": user.role, "is_active": True})
+    repo.audit(
+        db,
+        actor_id,
+        "user.created",
+        user.id,
+        new={"role": user.role, "is_active": True},
+    )
     commit(db)
     return user
 
@@ -61,14 +73,22 @@ def edit_user(db, user_id, changes, actor_id):
     check_actor(db, actor_id)
     user = get_user(db, user_id)
     was_admin = user.role == "admin" and user.is_active
-    if was_admin and (changes.get("role", user.role) != "admin" or
-                      not changes.get("is_active", user.is_active)):
+    if was_admin and (
+        changes.get("role", user.role) != "admin"
+        or not changes.get("is_active", user.is_active)
+    ):
         if repo.active_admin_count(db) <= 1:
-            raise DomainError("LAST_ADMIN", "Нельзя отключить последнего активного администратора", 409)
+            raise DomainError(
+                "LAST_ADMIN",
+                "Нельзя отключить последнего активного администратора",
+                409,
+            )
     old = {key: getattr(user, key) for key in changes}
     for key, value in changes.items():
         setattr(user, key, str(value).lower() if key == "email" else value)
-    if any(key in changes and old[key] != changes[key] for key in ("role", "is_active")):
+    if any(
+        key in changes and old[key] != changes[key] for key in ("role", "is_active")
+    ):
         repo.revoke_sessions(db, user.id, now())
     repo.audit(db, actor_id, "user.updated", user.id, old, changes)
     commit(db)

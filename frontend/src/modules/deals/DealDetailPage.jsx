@@ -1,3 +1,4 @@
+import { DealDocumentsPanel } from '../documents/ContextDocuments.jsx'
 import { useState } from 'react'
 import { Link as RouterLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -66,6 +67,9 @@ export function DealDetailPage() {
         {row.lost_reason && <Typography>Причина проигрыша: {row.lost_reason}</Typography>}
         <Typography sx={{ whiteSpace: 'pre-wrap' }}>{row.description || 'Описание не заполнено.'}</Typography>
       </Stack></Paper>
+      {canEdit(actor,row)&&<Button component={RouterLink} to={`/invoices/new?deal_id=${dealId}`} sx={{mt:2}}>Создать счёт из сделки</Button>}
+      <DealDocumentsPanel key={`documents-${dealId}`} record={row} />
+      <Button component={RouterLink} to={`/assistant?deal_id=${dealId}&action=analysis`} variant="outlined" sx={{my:2}}>Проанализировать сделку</Button>
       <History key={dealId} id={dealId} stages={stages} />
       {moving && <StageDialog deal={row} stages={stages} {...moving} onClose={() => setMoving(null)} onSuccess={() => setSuccess('Этап сделки изменён.')} />}
     </>}

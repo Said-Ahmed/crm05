@@ -10,7 +10,9 @@ def create_app() -> FastAPI:
     settings = get_settings()
     configure_logging()
     application = FastAPI(
-        title="CRM API", version="0.1.0", debug=False,
+        title="CRM API",
+        version="0.1.0",
+        debug=False,
         description="REST API внутренней CRM отдела продаж",
         openapi_tags=[
             {"name": "health", "description": "Проверка доступности API и PostgreSQL"},
@@ -24,10 +26,17 @@ def create_app() -> FastAPI:
         ],
     )
     register_handlers(application)
+    from app.modules.documents.upload_limits import DocumentUploadLimitMiddleware
+
+    application.add_middleware(DocumentUploadLimitMiddleware)
     application.add_middleware(RequestLogMiddleware)
-    application.add_middleware(CORSMiddleware, allow_origins=[settings.frontend_origin],
-                               allow_credentials=True, allow_methods=["GET", "POST", "PATCH", "DELETE"],
-                               allow_headers=["Content-Type", "X-CSRF-Token"])
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=[settings.frontend_origin],
+        allow_credentials=True,
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_headers=["Content-Type", "X-CSRF-Token"],
+    )
     application.include_router(router)
     application.state.settings = settings
     return application

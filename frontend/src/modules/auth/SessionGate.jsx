@@ -63,8 +63,8 @@ export function SessionGate({ children }) {
     <AppBar position="static" color="inherit" elevation={0} sx={{ borderBottom: '1px solid', borderColor: 'divider' }}>
       <Toolbar sx={{ gap: 1, py: 1, flexWrap: 'wrap' }}>
         <Typography color="primary" sx={{ flexGrow: 1, fontWeight: 800 }}>CRM</Typography>
-        <Box component="nav" aria-label="Основная навигация" sx={{ display: 'flex', gap: 1 }}>
-          <Button component={NavLink} to="/clients">Клиенты</Button><Button component={NavLink} to="/deals">Сделки</Button>
+        <Box component="nav" aria-label="Основная навигация" sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+          <Button component={NavLink} to="/assistant">AI-помощник</Button><Button component={NavLink} to="/dashboard">Dashboard</Button><Button component={NavLink} to="/clients">Клиенты</Button><Button component={NavLink} to="/deals">Сделки</Button><Button component={NavLink} to="/documents">Документы</Button><Button component={NavLink} to="/invoices">Счета</Button>{session.data.role==='admin'&&<Button component={NavLink} to="/settings/company">Компания</Button>}
         </Box>
         <Typography variant="body2" sx={{ minWidth: 0, maxWidth: '100%', overflowWrap: 'anywhere' }}>{session.data.full_name}</Typography>
         <Button sx={{ flexShrink: 0 }} onClick={() => exit.mutate()} disabled={exit.isPending}>{exit.isPending ? 'Выходим…' : 'Выйти'}</Button>

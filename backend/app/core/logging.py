@@ -7,8 +7,11 @@ from time import perf_counter
 
 class JsonFormatter(logging.Formatter):
     def format(self, record):
-        data = {"timestamp": datetime.now(timezone.utc).isoformat(),
-                "level": record.levelname, "event": record.getMessage()}
+        data = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "level": record.levelname,
+            "event": record.getMessage(),
+        }
         for key in ("method", "route", "status", "duration_ms", "exception_type"):
             if hasattr(record, key):
                 data[key] = getattr(record, key)
@@ -45,7 +48,12 @@ class RequestLogMiddleware:
             await self.app(scope, receive, log_send)
         finally:
             route = scope.get("route")
-            logging.getLogger("crm").info("http_request", extra={
-                "method": scope["method"], "route": getattr(route, "path", "<unmatched>"),
-                "status": status, "duration_ms": round((perf_counter() - start) * 1000, 2),
-            })
+            logging.getLogger("crm").info(
+                "http_request",
+                extra={
+                    "method": scope["method"],
+                    "route": getattr(route, "path", "<unmatched>"),
+                    "status": status,
+                    "duration_ms": round((perf_counter() - start) * 1000, 2),
+                },
+            )

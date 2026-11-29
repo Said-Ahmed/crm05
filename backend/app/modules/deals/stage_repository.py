@@ -17,8 +17,13 @@ def all_stages(db, lock=False):
 def list_stages(db, page, page_size, include_inactive=False):
     conditions = [] if include_inactive else [DealStage.is_active.is_(True)]
     total = db.scalar(select(func.count()).select_from(DealStage).where(*conditions))
-    items = db.scalars(select(DealStage).where(*conditions).order_by(DealStage.position, DealStage.id)
-                       .offset((page - 1) * page_size).limit(page_size)).all()
+    items = db.scalars(
+        select(DealStage)
+        .where(*conditions)
+        .order_by(DealStage.position, DealStage.id)
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
     return dict(items=items, total=total, page=page, page_size=page_size)
 
 
@@ -32,8 +37,16 @@ def validate_positions(db):
 
 
 def audit(db, actor_id, action, stage_id, old=None, new=None):
-    db.add(AuditLog(user_id=actor_id, action=action, entity_type="deal_stage",
-                    entity_id=stage_id, old_values=old, new_values=new))
+    db.add(
+        AuditLog(
+            user_id=actor_id,
+            action=action,
+            entity_type="deal_stage",
+            entity_id=stage_id,
+            old_values=old,
+            new_values=new,
+        )
+    )
 
 
 def add_stage(db, stage):
@@ -42,4 +55,6 @@ def add_stage(db, stage):
 
 
 def deal_count(db, stage_id):
-    return db.scalar(select(func.count()).select_from(Deal).where(Deal.stage_id == stage_id))
+    return db.scalar(
+        select(func.count()).select_from(Deal).where(Deal.stage_id == stage_id)
+    )

@@ -8,6 +8,10 @@ version = "0.1.0"
 description = "Backend for the internal sales CRM"
 requires-python = ">=3.12"
 dependencies = [
+    "groq>=0.31,<2",
+    "reportlab>=4.4,<5",
+    "tzdata>=2025.1",
+    "pypdf>=5,<7",
     "openpyxl>=3.1,<4",
     "defusedxml>=0.7,<1",
     "python-multipart>=0.0.20,<1",
@@ -26,6 +30,19 @@ include = ["app*"]
 
 [project.optional-dependencies]
 test = ["pytest>=8,<10", "httpx>=0.27,<1"]
+dev = ["black==26.10.1"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.setuptools.package-data]
+"app.modules.invoices" = ["fonts/*.ttf", "fonts/LICENSE"]
+
+"app.modules.assistant" = ["prompts/*.txt"]
+
+[tool.black]
+line-length = 88
+target-version = ["py312"]
+required-version = "26.10.1"
+# Applied Alembic revisions are immutable under AGENTS.md.
+force-exclude = "/migrations/versions/"

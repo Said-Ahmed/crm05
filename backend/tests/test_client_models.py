@@ -11,8 +11,12 @@ from app.modules.users.models import User
 
 @pytest.fixture
 def creator(db_session):
-    actor = User(email="client-creator@example.com", full_name="Creator", role="sales",
-                 password_hash="unused-in-model-tests")
+    actor = User(
+        email="client-creator@example.com",
+        full_name="Creator",
+        role="sales",
+        password_hash="unused-in-model-tests",
+    )
     db_session.add(actor)
     db_session.flush()
     return actor
@@ -39,19 +43,37 @@ def test_models_and_responses(db_session, creator, kind):
     assert client.archived_at is None
     assert ClientResponse.model_validate(client).client_type == kind
     assert ContactResponse.model_validate(contact).client_id == client.id
-    assert not {"website", "country", "owner_user_id"} & set(Client.__table__.columns.keys())
+    assert not {"website", "country", "owner_user_id"} & set(
+        Client.__table__.columns.keys()
+    )
 
 
-@pytest.mark.parametrize("changes", [
-    {"client_type": "invalid"}, {"status": "invalid"}, {"display_name": " "},
-    {"status": "archived"}, {"archived_at": datetime.now(timezone.utc)},
-    {"created_by": uuid4()},
-])
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"client_type": "invalid"},
+        {"status": "invalid"},
+        {"display_name": " "},
+        {"status": "archived"},
+        {"archived_at": datetime.now(timezone.utc)},
+        {"created_by": uuid4()},
+    ],
+)
 def test_client_database_constraints(db_session, creator, changes):
     with pytest.raises(IntegrityError):
         with db_session.begin_nested():
-            db_session.add(Client(**(dict(client_type="company", display_name="Client",
-                                          created_by=creator.id) | changes)))
+            db_session.add(
+                Client(
+                    **(
+                        dict(
+                            client_type="company",
+                            display_name="Client",
+                            created_by=creator.id,
+                        )
+                        | changes
+                    )
+                )
+            )
             db_session.flush()
 
 
@@ -68,7 +90,11 @@ def test_primary_contact_index(db_session, client_record, creator):
     db_session.flush()
     with pytest.raises(IntegrityError):
         with db_session.begin_nested():
-            db_session.add(Contact(first_name="Second", client_id=client_record.id, is_primary=True))
+            db_session.add(
+                Contact(
+                    first_name="Second", client_id=client_record.id, is_primary=True
+                )
+            )
             db_session.flush()
     primary.archived_at = datetime.now(timezone.utc)
     db_session.flush()
@@ -76,7 +102,9 @@ def test_primary_contact_index(db_session, client_record, creator):
     db_session.add(second)
     db_session.flush()
     # Another client can have its own primary contact.
-    other = Client(client_type="individual", display_name="Other", created_by=creator.id)
+    other = Client(
+        client_type="individual", display_name="Other", created_by=creator.id
+    )
     db_session.add(Contact(first_name="Third", client=other, is_primary=True))
     db_session.flush()
     # Restoring the old primary would violate the same index.
@@ -87,10 +115,12 @@ def test_primary_contact_index(db_session, client_record, creator):
 
 
 def test_unlinked_and_secondary_contacts(db_session, client_record):
-    rows = [Contact(first_name="Unlinked", is_primary=True),
-            Contact(first_name="Also unlinked", is_primary=True),
-            Contact(first_name="Secondary", client_id=client_record.id),
-            Contact(first_name="Another secondary", client_id=client_record.id)]
+    rows = [
+        Contact(first_name="Unlinked", is_primary=True),
+        Contact(first_name="Also unlinked", is_primary=True),
+        Contact(first_name="Secondary", client_id=client_record.id),
+        Contact(first_name="Another secondary", client_id=client_record.id),
+    ]
     db_session.add_all(rows)
     db_session.flush()
     assert rows[0].client is None

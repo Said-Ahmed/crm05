@@ -1,4 +1,5 @@
 """Bounded, in-memory client CSV/XLSX codec."""
+
 import csv
 import io
 from pathlib import PurePath
@@ -25,7 +26,12 @@ def invalid(message):
 def read_rows(data, filename, content_type, limit):
     suffix = PurePath(filename or "").suffix.lower()
     if suffix == ".csv":
-        if content_type not in ("text/csv", "application/csv", "text/plain", "application/vnd.ms-excel"):
+        if content_type not in (
+            "text/csv",
+            "application/csv",
+            "text/plain",
+            "application/vnd.ms-excel",
+        ):
             raise invalid("Неверный MIME CSV")
         try:
             text = data.decode("utf-8-sig")
@@ -35,36 +41,63 @@ def read_rows(data, filename, content_type, limit):
             if ";" in text.partition("\n")[0] and "," not in text.partition("\n")[0]:
                 dialect = csv.excel()
                 dialect.delimiter = ";"
-            iterator = csv.reader(io.StringIO(text, newline=""), dialect=dialect, strict=True)
+            iterator = csv.reader(
+                io.StringIO(text, newline=""), dialect=dialect, strict=True
+            )
             return bounded_rows(iterator, limit)
         except (UnicodeDecodeError, csv.Error) as exc:
-            raise invalid("Некорректный CSV: требуется UTF-8 и разделитель запятая или точка с запятой") from exc
+            raise invalid(
+                "Некорректный CSV: требуется UTF-8 и разделитель запятая или точка с запятой"
+            ) from exc
     if suffix != ".xlsx" or content_type != XLSX_MIME:
         raise invalid("Разрешены только CSV и XLSX с корректным MIME")
     try:
         with ZipFile(io.BytesIO(data)) as archive:
             info = archive.infolist()
-            if len(info) > 1000 or sum(item.file_size for item in info) > 20 * 1024 * 1024:
+            if (
+                len(info) > 1000
+                or sum(item.file_size for item in info) > 20 * 1024 * 1024
+            ):
                 raise invalid("Превышен допустимый распакованный размер XLSX")
-            if any("vbaproject" in item.filename.lower() or "externallinks/" in item.filename.lower() for item in info):
+            if any(
+                "vbaproject" in item.filename.lower()
+                or "externallinks/" in item.filename.lower()
+                for item in info
+            ):
                 raise invalid("Макросы и внешние ссылки не поддерживаются")
-        workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=False, keep_links=False)
+        workbook = load_workbook(
+            io.BytesIO(data), read_only=True, data_only=False, keep_links=False
+        )
         try:
             if len(workbook.worksheets) != 1:
                 raise invalid("XLSX должен содержать один лист")
             sheet = workbook.worksheets[0]
             # Do not trust dimension metadata in uploaded files.
             sheet.reset_dimensions()
+
             def values():
                 for row in sheet.iter_rows():
                     if any(cell.data_type == "f" for cell in row):
                         raise invalid("Формулы в XLSX не поддерживаются")
                     yield [cell.value for cell in row]
+
             return bounded_rows(values(), limit)
         finally:
             workbook.close()
-    except (BadZipFile, InvalidFileException, KeyError, ValueError, TypeError, IndexError,
-            OverflowError, OSError, ParseError, EOFError, DefusedXmlException, ZlibError) as exc:
+    except (
+        BadZipFile,
+        InvalidFileException,
+        KeyError,
+        ValueError,
+        TypeError,
+        IndexError,
+        OverflowError,
+        OSError,
+        ParseError,
+        EOFError,
+        DefusedXmlException,
+        ZlibError,
+    ) as exc:
         raise invalid("Некорректный XLSX") from exc
 
 
@@ -74,7 +107,11 @@ def bounded_rows(iterator, limit):
     except StopIteration:
         raise invalid("Файл пуст")
     header = [str(value).strip() if value is not None else "" for value in header]
-    if not header or len(header) != len(set(header)) or any(name not in COLUMNS for name in header):
+    if (
+        not header
+        or len(header) != len(set(header))
+        or any(name not in COLUMNS for name in header)
+    ):
         raise invalid("Заголовки должны быть уникальными именами полей клиента")
     if not {"client_type", "display_name"} <= set(header):
         raise invalid("Обязательные колонки: client_type, display_name")
@@ -88,8 +125,15 @@ def bounded_rows(iterator, limit):
             continue
         values = list(values) + [None] * (len(header) - len(values))
         # Text columns preserve leading zeros in CSV; XLSX identifiers should be text cells.
-        row = {name: (str(value) if value is not None else None) for name, value in zip(header, values)}
-        row = {name: value for name, value in row.items() if value is not None and value.strip() != ""}
+        row = {
+            name: (str(value) if value is not None else None)
+            for name, value in zip(header, values)
+        }
+        row = {
+            name: value
+            for name, value in row.items()
+            if value is not None and value.strip() != ""
+        }
         rows.append((number, row))
     if not rows:
         raise invalid("Нет строк данных")
@@ -100,7 +144,9 @@ def csv_safe(value):
     if value is None:
         return ""
     value = str(value)
-    if value.lstrip().startswith(("=", "+", "-", "@", "\t", "\r", "\n")) or value.startswith(("\t", "\r", "\n")):
+    if value.lstrip().startswith(
+        ("=", "+", "-", "@", "\t", "\r", "\n")
+    ) or value.startswith(("\t", "\r", "\n")):
         return "'" + value
     return value
 
@@ -116,12 +162,19 @@ def write_export(rows, file_format):
     for row in rows:
         for name in COLUMNS:
             value = getattr(row, name)
-            if isinstance(value, str) and (len(value) > 32767 or ILLEGAL_CHARACTERS_RE.search(value)):
-                raise DomainError("INVALID_EXPORT_VALUE", "Поле нельзя представить в XLSX; используйте CSV", 400)
+            if isinstance(value, str) and (
+                len(value) > 32767 or ILLEGAL_CHARACTERS_RE.search(value)
+            ):
+                raise DomainError(
+                    "INVALID_EXPORT_VALUE",
+                    "Поле нельзя представить в XLSX; используйте CSV",
+                    400,
+                )
     workbook = Workbook(write_only=True)
     sheet = workbook.create_sheet("Clients")
     sheet.append(list(COLUMNS))
     from openpyxl.cell import WriteOnlyCell
+
     for row in rows:
         cells = []
         for name in COLUMNS:

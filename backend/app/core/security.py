@@ -25,4 +25,6 @@ def token_hash(token: str) -> str:
 
 
 def csrf_token(binding: str, secret: str) -> str:
-    return hmac.new(secret.encode(), ("csrf:" + binding).encode(), hashlib.sha256).hexdigest()
+    return hmac.new(
+        secret.encode(), ("csrf:" + binding).encode(), hashlib.sha256
+    ).hexdigest()

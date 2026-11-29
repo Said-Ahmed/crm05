@@ -1,10 +1,20 @@
 from functools import lru_cache
 from typing import Literal
-from pydantic import PostgresDsn, SecretStr, PositiveInt, field_validator, model_validator
+from pydantic import (
+    PostgresDsn,
+    SecretStr,
+    PositiveInt,
+    field_validator,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=(".env", "../.env"), extra="ignore")
+    groq_api_key: SecretStr | None = None
+    groq_model: str = "openai/gpt-oss-120b"
+    groq_timeout_seconds: PositiveInt = 60
     app_env: Literal["development", "test", "production"] = "development"
     app_secret_key: SecretStr
     database_url: PostgresDsn
@@ -31,6 +41,7 @@ class Settings(BaseSettings):
         if value.scheme != "postgresql+psycopg":
             raise ValueError("Use postgresql+psycopg")
         return value
+
 
 @lru_cache
 def get_settings() -> Settings:

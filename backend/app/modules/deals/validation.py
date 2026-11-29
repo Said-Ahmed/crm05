@@ -30,4 +30,8 @@ def utc_datetime(value):
     return None
 
 
-DealAmount = Annotated[Decimal, BeforeValidator(validate_amount), Field(ge=0, max_digits=15, decimal_places=2)]
+DealAmount = Annotated[
+    Decimal,
+    BeforeValidator(validate_amount),
+    Field(ge=0, max_digits=15, decimal_places=2),
+]

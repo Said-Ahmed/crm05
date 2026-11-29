@@ -1,4 +1,5 @@
 """Idempotent initial stage seed: python -m app.modules.deals.seed."""
+
 from app.core.database import get_session_factory
 from app.core.exceptions import DomainError
 from app.modules.deals.stage_service import seed_initial_stages

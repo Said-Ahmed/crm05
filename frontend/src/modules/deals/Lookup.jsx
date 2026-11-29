@@ -12,7 +12,7 @@ export function Lookup({ control, name, label, load, scope = '', selectedLabel, 
     queryFn: ({ signal }) => load({ q: search, page, page_size: 20 }, signal), retry: false, enabled: !disabled })
   useSessionError(query.error)
   const items = query.isError ? [] : query.data?.items || []
-  const labelOf = (row) => row.display_name || row.full_name || [row.first_name, row.last_name].filter(Boolean).join(' ')
+  const labelOf = (row) => row.display_name || row.full_name || row.title || [row.first_name, row.last_name].filter(Boolean).join(' ')
   return <Box>
     <TextField fullWidth size="small" label={`Поиск: ${label.toLowerCase()}`} disabled={disabled} value={search}
       onChange={(event) => { setSearch(event.target.value); setPage(1) }} sx={{ mb: 1 }} />
@@ -22,7 +22,7 @@ export function Lookup({ control, name, label, load, scope = '', selectedLabel, 
         error={!!fieldState.error} helperText={fieldState.error?.message}
         onChange={(event) => { field.onChange(event); onChange?.(event.target.value) }}>
         <MenuItem value="">{emptyLabel || (name === 'client_id' ? 'Выберите клиента' : 'Не выбран')}</MenuItem>
-        {field.value && !items.some((row) => row.id === field.value) && <MenuItem value={field.value}>{selectedLabel || (name === 'client_id' ? 'Выбранный клиент' : name === 'contact_id' ? 'Выбранный контакт' : 'Выбранный сотрудник')}</MenuItem>}
+        {field.value && !items.some((row) => row.id === field.value) && <MenuItem value={field.value}>{selectedLabel || (name === 'client_id' ? 'Выбранный клиент' : name === 'contact_id' ? 'Выбранный контакт' : name === 'deal_id' ? 'Выбранная сделка' : 'Выбранный сотрудник')}</MenuItem>}
         {items.map((row) => <MenuItem key={row.id} value={row.id} disabled={!!row.archived_at}>{labelOf(row)}{row.archived_at ? ' (архив)' : ''}</MenuItem>)}
       </TextField>} />
     {!disabled && query.data && <Stack direction="row" spacing={1} sx={{ mt: 1 }}>

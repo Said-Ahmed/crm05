@@ -26,7 +26,9 @@ def check_parent(db, client_id, lock=False, editable=False):
     if client is None:
         raise DomainError("NOT_FOUND", "Клиент не найден", 404)
     if editable and client.archived_at is not None:
-        raise DomainError("CLIENT_ARCHIVED", "Архивный клиент недоступен для редактирования", 409)
+        raise DomainError(
+            "CLIENT_ARCHIVED", "Архивный клиент недоступен для редактирования", 409
+        )
 
 
 def demote_primary(db, client_id, actor, exclude_id=None):
@@ -36,7 +38,14 @@ def demote_primary(db, client_id, actor, exclude_id=None):
         old = snapshot(previous)
         previous.is_primary = False
         db.flush()
-        repo.audit(db, actor.id, "contact.primary_changed", previous.id, old, snapshot(previous))
+        repo.audit(
+            db,
+            actor.id,
+            "contact.primary_changed",
+            previous.id,
+            old,
+            snapshot(previous),
+        )
 
 
 def create_contact(db, payload, actor):
@@ -59,16 +68,26 @@ def update_contact(db, contact_id, payload, actor):
     changes = payload.model_dump(exclude_unset=True)
     target_client = changes.get("client_id", contact.client_id)
     # Same parent locks as client archival; deterministic order when transferring.
-    for parent_id in sorted({pid for pid in (contact.client_id, target_client) if pid}, key=str):
+    for parent_id in sorted(
+        {pid for pid in (contact.client_id, target_client) if pid}, key=str
+    ):
         check_parent(db, parent_id, lock=True, editable=True)
     contact = get_contact(db, contact_id, actor, lock=True)
     if contact.archived_at is not None:
-        raise DomainError("CONTACT_ARCHIVED", "Архивный контакт недоступен для редактирования", 409)
-    changed = {key: value for key, value in changes.items() if getattr(contact, key) != value}
+        raise DomainError(
+            "CONTACT_ARCHIVED", "Архивный контакт недоступен для редактирования", 409
+        )
+    changed = {
+        key: value for key, value in changes.items() if getattr(contact, key) != value
+    }
     if not changed:
         return contact
     if target_client != contact.client_id and repo.contact_has_deals(db, contact.id):
-        raise DomainError("CONTACT_IN_USE", "Нельзя перенести или отвязать контакт, связанный со сделкой", 409)
+        raise DomainError(
+            "CONTACT_IN_USE",
+            "Нельзя перенести или отвязать контакт, связанный со сделкой",
+            409,
+        )
     old = snapshot(contact)
     if changes.get("is_primary", contact.is_primary):
         demote_primary(db, target_client, actor, contact.id)

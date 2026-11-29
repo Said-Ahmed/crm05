@@ -17,5 +17,5 @@ def test_previous_transaction_was_cleaned(db_session):
 
 
 def test_migration_and_utc(db_session):
-    assert db_session.scalar(text("SELECT version_num FROM alembic_version")) == "0007"
+    assert db_session.scalar(text("SELECT version_num FROM alembic_version")) == "0013"
     assert db_session.scalar(text("SHOW timezone")) == "UTC"

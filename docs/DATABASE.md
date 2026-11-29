@@ -8,7 +8,8 @@
 Этот документ — согласованная логическая модель. Физические имена столбцов и ограничения должны соответствовать ему. Любые изменения выполнять отдельными миграциями Alembic.
 
 Фактически реализованы users, user_sessions, audit_logs, clients, contacts,
-deal_stages, deals, deal_stage_history, минимальная company_settings и служебная alembic_version; head=0007. Остальные таблицы ниже — будущая модель,
+deal_stages, deals, deal_stage_history, documents, contracts, invoices, invoice_items, invoice_sequences,
+contract_invoice_links, company_settings, assistant_document_indexes, assistant_document_chunks и служебная alembic_version; head=0013. Остальные таблицы ниже — будущая модель,
 а не существующая схема. История ревизий и проверки — в [HANDOFF.md](HANDOFF.md).
 
 ## 1. Общие правила
@@ -105,21 +106,24 @@ users 1---N audit_logs
 По согласованию владельца миграция 0006 реализует только id SMALLINT,
 default_currency VARCHAR(3), created_at и updated_at TIMESTAMPTZ. Строка id=1
 создаётся с RUB; CHECK ограничивает id=1 и валюту набором RUB/EUR/USD.
-Реквизиты, timezone и invoice_prefix из целевой таблицы ниже добавляются позже
-отдельными миграциями; API настроек пока отсутствует.
+Миграция 0012 добавляет реквизиты, timezone, invoice_prefix и bank_details.
+GET/PATCH /settings/company доступны только admin. Новые поля изначально NULL:
+миграция не выдумывает реквизиты. Сервис выставления требует непустые
+company_name/timezone/invoice_prefix; PATCH запрещает очищать эти три поля.
 
 | Поле | Тип | Ограничения |
 |---|---|---|
 | id | SMALLINT | PK, CHECK id=1 |
-| company_name | VARCHAR(200) | NOT NULL |
+| company_name | VARCHAR(200) | NULL до настройки, обязательно для issue |
 | legal_name | VARCHAR(250) | NULL |
 | tax_id | VARCHAR(100) | NULL |
 | address | TEXT | NULL |
 | phone | VARCHAR(50) | NULL |
 | email | VARCHAR(320) | NULL |
 | default_currency | CHAR(3) | NOT NULL DEFAULT 'RUB' |
-| timezone | VARCHAR(64) | NOT NULL, настраиваемая IANA timezone |
-| invoice_prefix | VARCHAR(30) | NOT NULL DEFAULT 'INV' |
+| timezone | VARCHAR(100) | NULL до настройки; валидная IANA timezone |
+| invoice_prefix | VARCHAR(30) | NULL до настройки; без фиктивного default |
+| bank_details | JSONB | NULL; bank_name, bic, settlement_account, correspondent_account |
 | created_at | TIMESTAMPTZ | NOT NULL |
 | updated_at | TIMESTAMPTZ | NOT NULL |
 
@@ -349,11 +353,28 @@ HTTP-маршрутов изменения/удаления нет. Downgrade у
 
 - `contract`: по решению владельца допускается загруженный черновик файла
   без карточки contracts; после оформления договора действует связь one-to-one.
-  Срок хранения, очистку и доступ к незавершённым загрузкам определить перед CRM-152;
+  Файл хранится бессрочно, без автоматической очистки; доступ по обычному scope документа
+  (решение владельца от 2026-11-29);
 - `commercial_offer`: может быть связан с клиентом и/или сделкой;
 - `invoice`: создаётся системой при выставлении счёта, связан с одним счётом через `invoice_id`; ручную загрузку документа типа invoice запретить.
 
-FK `invoice_id` создаётся после таблицы invoices либо через отдельную миграцию с добавлением constraint, чтобы разрешить циклическую последовательность создания схемы. Не допускать больше одного актуального PDF-документа на счёт; при перевыставлении (которого в MVP нет) потребуется отдельное версионирование.
+FK documents.invoice_id → invoices.id добавлен миграцией 0010 после создания invoices,
+чтобы разрешить последовательность создания схемы. Не допускать больше одного актуального PDF-документа на счёт; при перевыставлении (которого в MVP нет) потребуется отдельное версионирование.
+
+Физическая таблица documents реализована миграцией 0008. UUID4, created_at DEFAULT
+now(), archived_at TIMESTAMPTZ; без updated_at и без каскадных удалений.
+CHECK ограничивает тип, непустой title, size_bytes >= 0 и наличие client_id/deal_id.
+Индексы: (client_id, created_at, id), (deal_id, created_at, id), uploaded_by;
+storage_key и nullable invoice_id уникальны. Миграция 0010 добавила
+FK invoice_id → invoices.id; workflow issue создаёт private PDF и запись документа.
+Ручная загрузка принимает только contract/commercial_offer и не принимает invoice_id.
+
+При загрузке с deal_id сервис проверяет доступ, активность сделки/клиента и
+совпадение явно заданного client_id с клиентом сделки. client_id разрешено
+не задавать: клиент определяется JOIN через сделку. Смена клиента сделки при
+любых документах, включая архивные, запрещена сервисом DOCUMENT_CLIENT_MISMATCH;
+проверка и загрузка согласованы блокировками 43048 → 71093 → строки.
+Ограничение смены клиента — правило сервисов, не новый SQL trigger.
 
 ### 3.10 `contracts`
 
@@ -373,6 +394,27 @@ FK `invoice_id` создаётся после таблицы invoices либо �
 
 `document_id` должен ссылаться на `documents.document_type='contract'`; проверка типа выполняется в сервисе (при необходимости дополнительным trigger). Клиент договора должен совпадать с клиентом сделки, если `deal_id` указан.
 
+Contract и миграция 0009 реализованы в CRM-162—CRM-168. UUID4, created_at и
+updated_at DEFAULT now(), updated_at обновляется ORM; archived_at nullable.
+FK без каскадного удаления: document_id/client_id/deal_id/created_by;
+UNIQUE document_id задаёт one-to-one. CHECK: непустой номер при не-null,
+valid_until >= contract_date при двух не-null датах. Индексы:
+(client_id, created_at, id), (deal_id, created_at, id), created_by.
+
+Тип Document и согласованность контекста проверяются сервисом под блокировками
+43048 → 71093 → строки. deal_id карточки равен document.deal_id, client_id
+совпадает с явно указанным клиентом файла и клиентом сделки. Если файл имеет
+только deal_id, client_id карточки обязателен и проверяется по сделке.
+Файл и связи закреплены при создании карточки; PATCH меняет только номер/даты.
+SQL scope карточки берётся JOIN через Document → Deal до count/page.
+Архивирование документа не переписывает contract.archived_at, но блокирует
+редактирование карточки. Отдельного Contract archive endpoint пока нет.
+
+Миграция не создаёт карточки автоматически для старых файлов. Downgrade 0009
+удаляет только contracts; исходные документы, файлы и прочие данные сохраняются.
+contract_invoice_links реализована миграцией 0011 после создания invoices в 0010;
+CRM-169—CRM-173 теперь подключены к реальным карточкам счетов.
+
 ### 3.11 `contract_invoice_links`
 
 | Поле | Тип | Ограничения |
@@ -384,6 +426,14 @@ FK `invoice_id` создаётся после таблицы invoices либо �
 | created_at | TIMESTAMPTZ | NOT NULL |
 
 Unique constraint `(contract_id, invoice_id)`. Проверять в сервисе совместимость клиента договора и клиента счёта. Удаление строки удаляет только связь, не сам документ/счёт.
+
+Физическая ContractInvoiceLink/0011: UUID4, created_at DEFAULT now(),
+FK contracts/invoices/users без каскадного удаления. UNIQUE(contract_id,invoice_id)
+покрывает выборку от договора; дополнительные индексы invoice_id и created_by.
+Клиентская совместимость и права обеих сторон проверяются сервисом под 43048 →
+71093 и row locks. Изменение клиента счёта с любыми связями запрещено сервисом.
+Повторные add/remove не создают дублей/аудита, удаляется только строка связи.
+SQL scope связанных списков применяется и к родителю, и к дочерним записям.
 
 ### 3.12 `invoices`
 
@@ -400,7 +450,9 @@ Unique constraint `(contract_id, invoice_id)`. Проверять в серви�
 | currency | CHAR(3) | NOT NULL DEFAULT 'RUB' |
 | total | NUMERIC(15,2) | NOT NULL DEFAULT 0, CHECK >= 0 |
 | notes | TEXT | NULL |
-| billing_snapshot | JSONB | NULL до выставления |
+| billing_snapshot | JSONB | NULL до выставления; снимок клиента |
+| company_snapshot | JSONB | NULL до выставления; отдельный снимок компании (0012) |
+| cancel_reason | TEXT | NULL; обязательна при отмене (0012) |
 | created_by | UUID | FK users.id, NOT NULL |
 | issued_at | TIMESTAMPTZ | NULL |
 | created_at | TIMESTAMPTZ | NOT NULL |
@@ -410,10 +462,26 @@ Unique constraint `(contract_id, invoice_id)`. Проверять в серви�
 `invoice_number` допускает NULL только для черновика; PostgreSQL UNIQUE допускает несколько NULL. При выставлении номер обязателен. После выставления запрещено менять client, deal, positions, total, currency, issue_date, billing_snapshot. Для исправления — отмена и новый счёт. Статус `overdue` вычисляется в API/UI, а не сохраняется: `status='issued' AND due_date <= current_date` и `paid_at IS NULL`.
 
 При аудите владелец делегировал выбор правила; принято <=: просрочка начинается в день due_date.
-Перед реализацией определить источник текущей даты в timezone компании;
-не подменять бизнес-дату неявно UTC-датой сервера.
+Сервер использует текущую дату в company_settings.timezone; UTC-дата сервера
+не подменяет бизнес-дату. paid_at/issued_at/cancelled_at хранятся в UTC.
 
 Не создавать поля `tax_rate`, `subtotal`, `tax_total`. `currency` обязательна.
+
+Invoice/0010 реализована с UUID4, timestamps DEFAULT now(), валютой из функции
+crm_default_currency(), total NUMERIC(15,2), JSONB billing_snapshot и FK без
+каскадного удаления. CHECK ограничивают четыре кода статуса, RUB/EUR/USD,
+неотрицательный finite total (NaN запрещён) и наличие номера для non-draft.
+Invoice_number уникален; индексы (client_id,created_at,id), (deal_id,created_at,id),
+created_by. Runtime реализует draft → issued → paid и issued → cancelled.
+При issue фиксируются оба снимка и PDF; paid/cancel не меняют финансовые поля/PDF.
+cancel_reason и company_snapshot добавлены миграцией 0012. Просрочка вычисляется
+без сохранения дополнительного статуса.
+
+Согласованность клиента со сделкой проверяется сервисом под блокировками:
+смена клиента сделки со счетами запрещена (INVOICE_CLIENT_MISMATCH).
+SQL scope счёта — JOIN с сохранённой Deal, не created_by. API не удаляет Invoice.
+Immutable guard для non-draft действует в сервисе PATCH; отдельного SQL trigger
+неизменности/сумм нет. Права, расчёты и audit находятся в одной транзакции.
 
 ### 3.13 `invoice_items`
 
@@ -429,6 +497,13 @@ Unique constraint `(contract_id, invoice_id)`. Проверять в серви�
 
 Валюта наследуется от счёта. На выставленном счёте строки неизменяемы. `line_total` и `invoices.total` пересчитывает Backend в транзакции.
 
+InvoiceItem/0010: UUID4, FK invoices без ON DELETE CASCADE; UNIQUE(invoice_id,
+position), CHECK непустого описания, quantity>0, unit_price/line_total>=0,
+NaN запрещён, position>=0. ORM и DTO проверяют Decimal/масштаб/диапазон.
+Результаты вычисляются через ROUND_HALF_UP на строке, затем суммируются.
+При замене items удаляются только прежние позиции draft; старый снимок остаётся
+в audit, Invoice сохраняется. Read использует selectinload, без N+1 на позиции.
+
 ### 3.14 `invoice_sequences`
 
 | Поле | Тип | Ограничения |
@@ -440,6 +515,14 @@ Unique constraint `(contract_id, invoice_id)`. Проверять в серви�
 | updated_at | TIMESTAMPTZ | NOT NULL |
 
 Unique `(prefix, year)`. При выставлении счёта строка блокируется транзакционно. Формат номера настраивается, например `INV-2026-000001`. Не обещать непрерывную нумерацию при транзакциях, которые завершились ошибкой, если бизнес-правила/законодательство этого не требуют.
+
+InvoiceSequence/0010 реализована с UUID4, updated_at DEFAULT now(),
+UNIQUE(prefix,year), CHECK непустого prefix, year 1–9999, current_value>=0.
+numbering.reserve_number выделяет номер UPSERT с блокировкой (year,prefix),
+внутри транзакции issue; prefix берётся из настроек. Откат issue откатывает счётчик.
+Downgrade 0011 удаляет только связи; downgrade 0010 снимает FK documents.invoice_id
+и удаляет invoice-таблицы, сохраняя clients/deals/documents/contracts. Данные
+счетов при downgrade теряются; это техническая проверка на disposable БД.
 
 ### 3.15 `comments`
 
@@ -536,3 +619,34 @@ old_values=NULL. Клиент и событие аудита фиксируют�
 16. user_sessions, если используется server-side sessions.
 
 При необходимости циклических FK создавай таблицы сначала без соответствующего FK, затем добавляй constraint отдельной Alembic-операцией.
+
+Миграция 0012 проверяется на пустой цепочке и после 0011, включая downgrade/upgrade
+и alembic check. Downgrade удаляет только новые поля настроек/счёта, сохраняет
+черновики, связи и default_currency. NULL новых настроек — состояние bootstrap,
+не разрешение выставлять счёт без реквизитов.
+
+
+Dashboard CRM-250—CRM-262 использует SQL-агрегаты существующих clients/deals/
+deal_stages/invoices/users. Новых таблиц, столбцов, ограничений и индексов нет,
+head остаётся 0012. Суммы вычисляются PostgreSQL NUMERIC SUM по currency;
+не приводить агрегат к NUMERIC(15,2): сумма многих записей может превышать
+предел одной сущности. Просрочка вычисляется в запросе, не хранится отдельно.
+
+## 10. Производный индекс AI/RAG (миграция 0013)
+
+Head=0013. Исходные файлы по-прежнему в private storage, в БД сохраняется только
+производный текст и метаданные, не бинарные файлы.
+
+| Таблица | Поля и ограничения |
+|---|---|
+| assistant_document_indexes | document_id UUID PK/FK documents.id; status VARCHAR(20) NOT NULL CHECK indexed/partial/empty/failed; indexed_at TIMESTAMPTZ DEFAULT now(); chunk_count INTEGER NOT NULL |
+| assistant_document_chunks | id UUID PK; document_id UUID NOT NULL FK assistant_document_indexes.document_id; position INTEGER NOT NULL; locator VARCHAR(200) NOT NULL; content TEXT NOT NULL; search_vector TSVECTOR GENERATED ALWAYS AS to_tsvector('russian'::regconfig,content) STORED; UNIQUE(document_id,position) |
+
+Индексы chunks: document_id B-tree, search_vector GIN ix_assistant_chunks_search.
+FK без каскадного удаления. Переподготовка удаляет только старые chunks и атомарно
+заменяет производный индекс; Document/файл/финансовые данные не меняются.
+Текст не является публичным: поиск JOIN/EXISTS через Document→Deal с текущим scope,
+до ранжирования и LIMIT. Смена owner сразу меняет доступ без переноса chunks;
+архивные документы исключены из поиска, но производный текст сохраняется.
+Производный текст содержит конфиденциальные данные и включается в защиту/backup БД.
+Downgrade 0013 удаляет только индексные таблицы; документы/счета сохраняются.

@@ -1,7 +1,14 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, EmailStr, Field, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    model_validator,
+)
 from app.modules.clients.models import ClientStatus, ClientType
 
 Name = Annotated[str, Field(min_length=1, max_length=120)]
@@ -44,7 +51,9 @@ class ClientUpdate(ClientFields):
 
 
 class ClientResponse(ClientFields):
-    model_config = ConfigDict(from_attributes=True, extra="forbid", str_strip_whitespace=True)
+    model_config = ConfigDict(
+        from_attributes=True, extra="forbid", str_strip_whitespace=True
+    )
     id: UUID
     client_type: ClientType
     display_name: str
@@ -62,8 +71,20 @@ class ClientList(BaseModel):
     page_size: int
 
 
-ClientSort = Literal["created_at", "updated_at", "display_name", "client_type", "status",
-                     "company_name", "first_name", "last_name", "email", "phone", "tax_id", "city"]
+ClientSort = Literal[
+    "created_at",
+    "updated_at",
+    "display_name",
+    "client_type",
+    "status",
+    "company_name",
+    "first_name",
+    "last_name",
+    "email",
+    "phone",
+    "tax_id",
+    "city",
+]
 
 
 class DuplicateCheckRequest(BaseModel):
@@ -144,7 +165,9 @@ class ContactUpdate(ContactFields):
 
 
 class ContactResponse(ContactFields):
-    model_config = ConfigDict(from_attributes=True, extra="forbid", str_strip_whitespace=True)
+    model_config = ConfigDict(
+        from_attributes=True, extra="forbid", str_strip_whitespace=True
+    )
     id: UUID
     first_name: str
     is_primary: bool

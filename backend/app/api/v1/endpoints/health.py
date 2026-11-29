@@ -18,5 +18,7 @@ def health(db: Session = Depends(get_db)):
     try:
         db.execute(text("SELECT 1"))
     except SQLAlchemyError as exc:
-        raise DomainError("DATABASE_UNAVAILABLE", "База данных недоступна", 503) from exc
+        raise DomainError(
+            "DATABASE_UNAVAILABLE", "База данных недоступна", 503
+        ) from exc
     return HealthResponse(status="ok")

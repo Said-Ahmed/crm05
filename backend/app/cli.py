@@ -16,7 +16,9 @@ def main():
     if password != getpass("Повторите пароль: "):
         parser.exit(1, "Пароли не совпадают\n")
     try:
-        payload = UserCreate(email=args.email, full_name=args.full_name, role="admin", password=password)
+        payload = UserCreate(
+            email=args.email, full_name=args.full_name, role="admin", password=password
+        )
     except ValidationError:
         parser.exit(1, "Некорректные данные: проверьте email, имя и длину пароля\n")
     try:

@@ -25,6 +25,10 @@ coverage/
 .env.*
 !.env.example
 
+# Private bootstrap credentials and interrupted config creation
+.local/
+.env-init-*.tmp
+
 # Local runtime data
 storage/
 uploads/

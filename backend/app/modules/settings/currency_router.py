@@ -9,8 +9,14 @@ router = APIRouter(tags=["currencies"])
 
 
 @router.get("/currencies", response_model=CurrencyList)
-def currencies(page: int = Query(1, ge=1), page_size: int = Query(20, ge=1, le=100),
-               actor=Depends(current_user), settings: Settings = Depends(get_settings)):
+def currencies(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    actor=Depends(current_user),
+    settings: Settings = Depends(get_settings),
+):
     if page_size > settings.max_page_size:
-        raise DomainError("VALIDATION_ERROR", "Превышен максимальный размер страницы", 422)
+        raise DomainError(
+            "VALIDATION_ERROR", "Превышен максимальный размер страницы", 422
+        )
     return list_currencies(actor, page, page_size)

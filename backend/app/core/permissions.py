@@ -1,4 +1,5 @@
 """Role and ownership policies. Owner IDs must be resolved by the server."""
+
 from typing import Protocol
 from uuid import UUID
 

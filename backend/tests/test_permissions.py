@@ -21,7 +21,9 @@ def test_record_policy(role, owner):
         require_record_access(actor, owner_id)
 
 
-@pytest.mark.parametrize("role,active,status", [("admin", False, 401), ("unknown", True, 403)])
+@pytest.mark.parametrize(
+    "role,active,status", [("admin", False, 401), ("unknown", True, 403)]
+)
 def test_fail_closed(role, active, status):
     actor = SimpleNamespace(id=uuid4(), role=role, is_active=active)
     with pytest.raises(DomainError) as exc:
@@ -37,7 +39,9 @@ def test_empty_or_unknown_role_dependency_rejected():
 
 
 @pytest.mark.parametrize("role", list(Role))
-@pytest.mark.parametrize("allowed", [(Role.ADMIN,), (Role.ADMIN, Role.MANAGER), tuple(Role)])
+@pytest.mark.parametrize(
+    "allowed", [(Role.ADMIN,), (Role.ADMIN, Role.MANAGER), tuple(Role)]
+)
 def test_role_matrix(role, allowed):
     actor = SimpleNamespace(id=uuid4(), role=role, is_active=True)
     if role in allowed:

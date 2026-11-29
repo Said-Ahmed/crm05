@@ -16,13 +16,21 @@ def get_user(db, user_id):
 def list_users(db, page, page_size, sort_by, sort_order):
     column = getattr(User, sort_by)
     order = column.desc() if sort_order == "desc" else column.asc()
-    items = db.scalars(select(User).order_by(order, User.id).offset((page - 1) * page_size)
-                       .limit(page_size)).all()
+    items = db.scalars(
+        select(User)
+        .order_by(order, User.id)
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    ).all()
     return items, db.scalar(select(func.count()).select_from(User))
 
 
 def active_admin_count(db):
-    return db.scalar(select(func.count()).select_from(User).where(User.role == "admin", User.is_active))
+    return db.scalar(
+        select(func.count())
+        .select_from(User)
+        .where(User.role == "admin", User.is_active)
+    )
 
 
 def admin_exists(db):
@@ -30,8 +38,11 @@ def admin_exists(db):
 
 
 def revoke_sessions(db, user_id, timestamp):
-    db.execute(update(UserSession).where(UserSession.user_id == user_id,
-               UserSession.revoked_at.is_(None)).values(revoked_at=timestamp))
+    db.execute(
+        update(UserSession)
+        .where(UserSession.user_id == user_id, UserSession.revoked_at.is_(None))
+        .values(revoked_at=timestamp)
+    )
 
 
 def add_user(db, user):
@@ -40,5 +51,13 @@ def add_user(db, user):
 
 
 def audit(db, actor_id, action, user_id, old=None, new=None):
-    db.add(AuditLog(user_id=actor_id, action=action, entity_type="user",
-                    entity_id=user_id, old_values=old, new_values=new))
+    db.add(
+        AuditLog(
+            user_id=actor_id,
+            action=action,
+            entity_type="user",
+            entity_id=user_id,
+            old_values=old,
+            new_values=new,
+        )
+    )

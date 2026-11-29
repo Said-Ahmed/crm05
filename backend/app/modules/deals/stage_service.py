@@ -7,9 +7,11 @@ from app.modules.users.models import Role
 from app.modules.users.repository import serialize_user_writes
 
 INITIAL_STAGES = (
-    ("new", "Новая сделка"), ("negotiation", "Переговоры"),
+    ("new", "Новая сделка"),
+    ("negotiation", "Переговоры"),
     ("commercial_offer", "Коммерческое предложение"),
-    ("won", "Успешно закрыта"), ("lost", "Проиграна"),
+    ("won", "Успешно закрыта"),
+    ("lost", "Проиграна"),
 )
 SYSTEM_CODES = frozenset(code for code, _ in INITIAL_STAGES)
 
@@ -37,7 +39,10 @@ def find_stage(stages, stage_id):
 
 def ordered(stages):
     normals = [stage for stage in stages if not stage.is_won and not stage.is_lost]
-    terminals = sorted((stage for stage in stages if stage.is_won or stage.is_lost), key=lambda stage: stage.is_lost)
+    terminals = sorted(
+        (stage for stage in stages if stage.is_won or stage.is_lost),
+        key=lambda stage: stage.is_lost,
+    )
     return normals + terminals
 
 
@@ -48,7 +53,9 @@ def assign_positions(db, stages, actor_id, new_stage=None):
             stage.position = position
             db.flush()
             if stage is not new_stage:
-                repo.audit(db, actor_id, "deal_stage.reordered", stage.id, old, snapshot(stage))
+                repo.audit(
+                    db, actor_id, "deal_stage.reordered", stage.id, old, snapshot(stage)
+                )
     repo.validate_positions(db)
 
 
@@ -62,7 +69,9 @@ def list_stages(db, actor, page, page_size, include_inactive=False):
 def create_stage(db, actor, payload):
     stages = admin_write(db, actor)
     if payload.code in SYSTEM_CODES:
-        raise DomainError("STAGE_CODE_RESERVED", "Код зарезервирован для системного этапа", 409)
+        raise DomainError(
+            "STAGE_CODE_RESERVED", "Код зарезервирован для системного этапа", 409
+        )
     if any(stage.code == payload.code for stage in stages):
         raise DomainError("STAGE_CODE_EXISTS", "Код этапа уже используется", 409)
     repo.defer_positions(db)
@@ -87,11 +96,20 @@ def rename_stage(db, actor, stage_id, payload):
 
 def reorder_stages(db, actor, payload):
     stages = admin_write(db, actor)
-    normals = {stage.id: stage for stage in stages if not stage.is_won and not stage.is_lost}
+    normals = {
+        stage.id: stage for stage in stages if not stage.is_won and not stage.is_lost
+    }
     if set(payload.stage_ids) != set(normals):
-        raise DomainError("STAGE_ORDER_CONFLICT", "Передайте все обычные этапы, включая неактивные, без конечных этапов", 409)
+        raise DomainError(
+            "STAGE_ORDER_CONFLICT",
+            "Передайте все обычные этапы, включая неактивные, без конечных этапов",
+            409,
+        )
     repo.defer_positions(db)
-    result = ordered([normals[id] for id in payload.stage_ids] + [stage for stage in stages if stage.is_won or stage.is_lost])
+    result = ordered(
+        [normals[id] for id in payload.stage_ids]
+        + [stage for stage in stages if stage.is_won or stage.is_lost]
+    )
     assign_positions(db, result, actor.id)
     db.commit()
     return result
@@ -102,12 +120,23 @@ def set_active(db, actor, stage_id, active):
     if not active:
         count = repo.deal_count(db, stage_id)
         if count:
-            raise DomainError("STAGE_IN_USE", f"Этап используется в сделках: {count}. Перенесите их на другой активный этап", 409)
+            raise DomainError(
+                "STAGE_IN_USE",
+                f"Этап используется в сделках: {count}. Перенесите их на другой активный этап",
+                409,
+            )
     if stage.is_active != active:
         old = snapshot(stage)
         stage.is_active = active
         db.flush()
-        repo.audit(db, actor.id, "deal_stage.activated" if active else "deal_stage.deactivated", stage.id, old, snapshot(stage))
+        repo.audit(
+            db,
+            actor.id,
+            "deal_stage.activated" if active else "deal_stage.deactivated",
+            stage.id,
+            old,
+            snapshot(stage),
+        )
     db.commit()
     return stage
 
@@ -118,15 +147,27 @@ def seed_initial_stages(db):
     if stages:
         existing = {stage.code: stage for stage in stages}
         if not SYSTEM_CODES <= existing.keys() or any(
-            not existing[code].is_system or existing[code].is_won != (code == "won")
-            or existing[code].is_lost != (code == "lost") for code in SYSTEM_CODES
+            not existing[code].is_system
+            or existing[code].is_won != (code == "won")
+            or existing[code].is_lost != (code == "lost")
+            for code in SYSTEM_CODES
         ):
-            raise DomainError("STAGE_SEED_CONFLICT", "Справочник этапов заполнен частично или повреждён; требуется проверка администратора", 409)
+            raise DomainError(
+                "STAGE_SEED_CONFLICT",
+                "Справочник этапов заполнен частично или повреждён; требуется проверка администратора",
+                409,
+            )
         db.commit()
         return 0
     for position, (code, name) in enumerate(INITIAL_STAGES, 1):
-        stage = DealStage(code=code, name=name, position=position, is_system=True,
-                          is_won=code == "won", is_lost=code == "lost")
+        stage = DealStage(
+            code=code,
+            name=name,
+            position=position,
+            is_system=True,
+            is_won=code == "won",
+            is_lost=code == "lost",
+        )
         repo.add_stage(db, stage)
         repo.audit(db, None, "deal_stage.seeded", stage.id, new=snapshot(stage))
     db.commit()

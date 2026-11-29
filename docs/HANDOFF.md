@@ -1,75 +1,250 @@
 # Передача контекста CRM
 
-Срез: 2026-11-29, Europe/Moscow. После исходного HEAD 2634c76 реализованы
-CRM-126—CRM-144 и CRM-087: Frontend сделок, Kanban/таблица/формы/история/
-переходы и вкладка клиента. CRM-070 выполнена как необходимая Backend-зависимость
-CRM-087. Добавлены ограниченные read-only options и подписи связей для UI.
-Владелец разрешил явное UTC до настроек timezone компании. Архивирование и
-повторное открытие по-прежнему только admin/manager. Исходное дерево чистое.
-История чата не требуется.
+Срез: 2026-11-29, Europe/Moscow. Реализовано согласованное расширение
+AI-помощника Groq CRM-325—CRM-331, поверх Dashboard и предыдущих блоков.
+Head=0013. В backlog 277 [x]: CRM-001—CRM-144, CRM-146—CRM-271, CRM-325—CRM-331.
+CRM-145 остаётся открытой; следующий прежний этап начинается с CRM-272.
 
 ## 1. Как продолжить
 
-Сначала прочитать AGENTS.md и пять обязательных документов. Этот файл дополняет их
-фактами реализации и решениями владельца, но не меняет установленный приоритет.
-SPECIFICATION.md остаётся утверждённым ТЗ; поле сделки исправлено на archived_at
-по прямому решению владельца; добавлены утверждённые им права архивирования
-и повторного открытия сделки.
+Прочитать AGENTS.md и все шесть обязательных документов. Приоритет требований
+не менялся; последующие исторические записи отражают прежние срезы, актуальное
+состояние счетов и Dashboard описано здесь и в API/DATABASE/ARCHITECTURE.
+Следующий ID — CRM-272 (этап полного тестирования), вне завершённого запроса;
+не переходить автоматически без нового задания.
+Не повторять работу CRM-196/207—249 и не запрашивать уже согласованные решения.
 
-Следующая доступная задача — **CRM-145: общая проверка Kanban, форм,
-адаптивности и ролей Frontend сделок**. Она остаётся [ ], поскольку не входит
-в текущий блок; выполненные проверки текущего изменения описаны ниже.
-Не повторять CRM-001 и не переходить автоматически к другим ID.
-Если владелец просит блок, выполнить только этот блок с необходимыми зависимостями.
+Решения владельца: SPECIFICATION §8.4, draft → issued → paid; отменять только
+issued, с обязательной причиной. Повторные issue/paid/cancel идемпотентны.
+paid отменять нельзя. Серверные даты, company IANA timezone, отдельные snapshots
+клиента/компании, заполненные банковские поля РФ. Prefix-YYYY-NNNNNN, год компании.
+Новые настройки NULL; admin заполняет название/timezone/prefix перед issue.
+Документы хранятся бессрочно; sales архивирует документы своих сделок; менять
+клиента сделки запрещено при любых документах либо счетах сделки.
 
-Источник статусов — [DEVELOPMENT_PLAN.md](DEVELOPMENT_PLAN.md).
-Контракты запросов и подробные правила — [API.md](API.md), а не этот срез.
+## 2. Текущий блок: реализация, проверки и ограничения
 
-## 2. Что действительно реализовано
+### Автозапуск и сохранение первого admin (2026-11-29)
 
-В плане 140 отметок [x]: CRM-001—CRM-070, CRM-073—CRM-087, CRM-090—CRM-144. Отметок [~] нет.
+По прямому запросу владельца добавлен root start.sh и расширен scripts/start.sh:
+Docker/Compose → отсутствующий .env со случайными секретами → build/up/wait →
+alembic upgrade head → python -m app.bootstrap → Backend health → URL Frontend.
+Существующий .env (включая GROQ_API_KEY) сохраняется. scripts/init_env.py запускается
+host python3 либо Docker python:3.12-slim. Проверка Compose config не печатает секреты.
 
-| Блок | Реализация и границы |
-|---|---|
-| CRM-001—CRM-018 | Структура, README, env-шаблон, dev Docker Compose; React/Vite и минимальный FastAPI. Это готовность окружения, не готовность UI CRM. |
-| CRM-019—CRM-034 | Модульная Backend-основа, Settings, SQLAlchemy/psycopg, Alembic, единые ошибки, JSON-логи, health с SELECT 1, OpenAPI, pytest и отдельная PostgreSQL. |
-| CRM-035—CRM-048 | User, три роли, сессии, Argon2id, login/logout/refresh/CSRF/me/change-password, admin API пользователей, CLI первого admin, аудит. reset-password отсутствует. |
-| CRM-049—CRM-051 | Общие проверки ролей и ownership/scope; интегрированы в существующий API. Доступ к будущим сделкам/документам проверен на тестовых маршрутах и временных таблицах. |
-| CRM-052—CRM-066 | Client/Contact, миграция, DTO, API клиентов, архивирование, поиск/фильтры/сортировка, предупреждения дубликатов. |
-| CRM-067—CRM-069 | API контактов и списки контактов; атомарная замена основного, перенос/отвязка, архивирование и аудит. |
-| CRM-073—CRM-075 | Импорт CSV/XLSX preview/apply, отчёт ошибок/дубликатов, атомарный пакет, экспорт, регрессия клиентов и прав. |
-| CRM-076—CRM-080 | React Router /clients, таблица MUI, серверный поиск, фильтры, сортировка и пагинация; URL/history; API service и TanStack Query. Как необходимая зависимость — минимальный вход/выход через действующий Backend. |
-| CRM-081—CRM-086 | Создание компании/физлица, редактирование, карточка с общей информацией и контактами, формы контактов, is_primary; действующий API с CSRF, Query, RHF/Zod и серверными ошибками. |
-| CRM-090—CRM-092 | Общая интеграционная проверка, загрузка/обновление/ошибка/успех, приватный кэш при потере сессии, фокус/landmarks/таблицы/вкладки/диалоги и адаптивность доступных клиентских экранов. |
-| CRM-093—CRM-101 | DealStage, миграция 0005 с начальными данными, CLI seed, GET и admin-мутации этапов, аудит, роль/CSRF, порядок и защита terminal flags. |
-| CRM-102—CRM-111 | Deal, миграция 0006, обязательные FK/контакт клиента, Decimal, поля закрытия/архива, минимальные настройки RUB, каталог валют и GET /currencies; защита занятого этапа и гонок. API добавлен следующим блоком. |
-| CRM-112—CRM-125 | CRUD/фильтры/scope сделок, переходы и закрытие, DealStageHistory/миграция 0007, история/аудит в одной транзакции, права архива и повторного открытия. UI реализован следующим блоком. |
-| CRM-126—CRM-144, CRM-087 и зависимость CRM-070 | Навигация, Kanban с пагинацией колонок, таблица/URL-фильтры, формы/карточка/история, dialog перехода и закрытия, клиентская вкладка, scoped endpoint и read-only справочники. |
+Первый admin по умолчанию admin@example.com / случайный token_urlsafe(32).
+CRM_ADMIN_EMAIL/CRM_ADMIN_NAME задаются в окружении самого первого запуска.
+Backend bootstrap использует users.service и lock43048/audit, интерактивный app.cli
+сохранён. Пользователь sales с таким email не повышается. Существующий admin
+означает skip без сброса пароля/нового файла с выдуманными учётными данными.
 
-Частично готовые **подсистемы**, а не отдельные задачи [~]:
+Учётные данные в backend/.local/first-admin.json, plaintext по явному запросу:
+600, parent700, владелец UID хоста через docker exec --user UID:GID, .local в Git
+исключён. Файл записывается полностью/fsync/exclusive link до commit; при прерванном
+создании повтор использует тот же пароль. Symlink/public parent отвергаются.
+JSON содержит начальный пароль и не обновляется после его ручной смены.
+Пароль не в argv/stdout/log, .env не перезаписывается. Рабочую БД не запускали.
 
-- Frontend: готов список клиентов /clients, включая архивные карточки;
-  установлены Router, Query, MUI, RHF/Zod и Vitest/RTL. Без сессии на том же URL
-  показывается вход, после входа сохраняются параметры списка. Есть формы клиентов,
-  карточка и контакты. Нет UI импорта/экспорта, архивирования/восстановления,
-  переноса/отвязки контактов, автоматического refresh, смены пароля или
-  управления пользователями в UI. Реализованы страницы сделок, формы, история,
-  переходы и вкладка сделок клиента; UI архивирования/настройки этапов отсутствует.
-- CRM-050 завершена как инфраструктура политик. Scope подключён к API сделок;
-  интеграция в файлы и счета ещё впереди; нельзя утверждать, что чужие финансовые записи
-  уже проверены через production API, которого пока нет.
-- Аудит: транзакционные записи пользователей/клиентов/контактов/этапов/сделок есть;
-  GET /audit-logs и аудит будущих модулей отсутствуют.
-- Каталог клиентов на Backend готов в пределах доступных задач. Связанные списки
-  CRM-070 и CRM-087 реализованы; CRM-071/072/088/089 ожидают документы/счета.
+Проверки: полный PostgreSQL pytest **729 passed**, 1 прежний Starlette warning,
+102.56s; 7 новых bootstrap-тестов (создание/повтор/private permissions, восстановление
+после ошибки, symlink/публичный каталог, .env сохранение, shell порядок/путь с пробелами/
+ошибка миграции, запрет повышения sales). Реальный app.bootstrap в отдельном процессе
+на crm_test: создан admin, повтор сохранил файл, пароль не попал в вывод.
+Оркестрация Docker start.sh проверена через mock docker, полный dev build/up не
+запускался. sh -n, black --check (162 файла), git diff --check прошли.
+Тестовый Compose остановлен, tmpfs/временные credentials удалены. Head=0013,
+Frontend/API/схема БД и бизнес-ID не менялись, следующий прежний ID — CRM-272.
 
-В deals реализованы DealStage/Deal, stage_*, seed.py, validation.py и DealResponse.
-API сделок реализован в router/service/repository: создание, чтение/PATCH, список,
-stage, stage-history, archive. Settings содержит минимальную CompanySettings и валютный
-GET /currencies; shared/currencies.py централизует RUB/EUR/USD. Из реквизитов,
-timezone и редактирования настроек ничего не реализовано. Пакеты documents,
-contracts, invoices и dashboard содержат только __init__.py; файлов/PDF нет.
-Не создавать «успешные» пустые ответы вместо отсутствующих бизнес-модулей.
+
+### Единый стиль Python — Black (2026-11-29)
+
+По прямому запросу владельца приложение Backend, tests и migrations/env.py
+отформатированы Black 26.10.1: 134 файла изменены, 26 уже соответствовали стилю.
+13 применённых migrations/versions сохранены побайтно (AGENTS.md), force-exclude
+закреплён в pyproject.toml. AST всех 173 Python-файлов до/после совпадает.
+Никаких изменений бизнес-логики/API/схемы БД; head=0013.
+
+Black закреплён как dev extra, line-length=88, target-version=py312,
+required-version=26.10.1. Установка из корня:
+`backend/.venv/bin/pip install -e 'backend[dev,test]'`.
+Проверка `backend/.venv/bin/python -m black --check backend` — 160 файлов без
+изменений, exit 0. Полный `CRM_TEST_DATABASE_URL=postgresql+psycopg://crm_test:test-only-password@localhost:5434/crm_test backend/.venv/bin/python -m pytest backend/tests -q`:
+**722 passed**, 1 прежний StarletteDeprecationWarning, 103.00s.
+git diff --check — exit 0. Тестовый Compose остановлен, tmpfs удалён;
+рабочая БД/.env/Frontend не менялись. Black — форматтер; отдельные Backend
+линтер и typecheck по-прежнему не настроены. Backlog статусы не менялись,
+следующая бизнес-задача — CRM-272, CRM-145 отдельно открыта.
+
+
+### AI-помощник Groq CRM-325—CRM-331
+
+- Прямое решение владельца: это Groq, ключ GROQ_API_KEY уже в .env, реализовать
+  предложенные справки/анализ/аналитику/документы/черновики. Ключ не печатался и
+  не копировался в код; .env не менялся. Новый блок после последнего ID 324.
+- Модуль backend/app/modules/assistant: provider/prompts, schemas, router →
+  service/tools/rag → repository и действующие бизнес-сервисы. Frontend
+  modules/assistant/AssistantPage.jsx, services/assistant.js, route/nav и ссылки
+  «Подготовить справку»/«Проанализировать сделку». Сначала заполняется форма,
+  Groq вызывается пользователем. Все действия бизнес-данных read-only.
+- Groq SDK, модель openai/gpt-oss-120b, reasoning_effort=high, JSON/Pydantic.
+  Реальный Groq отклоняет JSON mode вместе с tools; tool-фаза завершает ответ
+  function finalize, card context и последний шаг — JSON mode без tools.
+  Не возвращать комбинацию response_format+tools: покрыто regression test.
+  Инструмент search_address из примера владельца не относится к CRM и не подключён.
+- /assistant/ask и /assistant/index — POST с cookie/CSRF. Allowlist инструментов,
+  scope текущего actor, повторная аутентификация/роль/доступ к источникам до сети
+  и перед возвратом. Изменений сущностей, SQL от модели, отправки сообщений нет.
+  Источники — только server-generated URLs; цитаты из найденного текста.
+  Модель может ошибаться в формулировках/числах, пользователь проверяет источники.
+- Миграция 0013: assistant_document_indexes/chunks, TSVECTOR STORED/russian GIN.
+  Это конфиденциальный производный текст, включать в защиту/backup БД. Бинарные
+  файлы по-прежнему private storage. Поиск через текущий Document→Deal scope;
+  смена owner не требует переиндексации. Архивные файлы не ищутся.
+- RAG полнотекстовый, не embeddings. Подготовка до 3 файлов за нажатие, retry
+  отдельных partial/empty/failed. 180000 символов, 400 единиц, chunks 1600/1400,
+  отдельный killable process deadline15s/CPU12s; Linux AS1GiB, на macOS без лимита
+  памяти. PDF/DOCX/XLSX, без OCR/макросов/вычисления формул. Полнота поиска
+  ограничена подготовкой/парсингом/лексикой; warnings и coverage не скрываются.
+- Каждый вопрос независим, последние 10 ответов только в состоянии страницы.
+  Смена контекста remount/abort, mutation gcTime=0 и actor-check; 401 очищает
+  сессию. У провайдера timeout60s/retry0; максимум5 шагов, 3 tool calls за шаг,
+  контекст100000 символов. In-process лимит 1 запрос/user, 4/process, без
+  распределённого rate limiter/бюджета. Полные контракты/ошибки — API §14.
+- Полный `CRM_TEST_DATABASE_URL=postgresql+psycopg://crm_test:test-only-password@localhost:5434/crm_test backend/.venv/bin/python -m pytest backend/tests -q`:
+  **722 passed**, 1 прежний Starlette warning, 96.65s. Из них 25 новых AI-тестов:
+  scope, owner/role/session change, tool/JSON/citations validation, реальные
+  extractor PDF/DOCX/XLSX/subprocess, partial index, provider error mapping,
+  migration roundtrip/alembic check. Тестовый provider не вызывает сеть.
+- Полный frontend из frontend: `npm exec --yes --package=node@22 -- node node_modules/vitest/vitest.mjs run --reporter=dot --maxWorkers=4`:
+  **184 passed** (5 новых AI-тестов). `npm run lint` без предупреждений,
+  Vite build успешен, chunk warning 853.26kB/gzip252.19kB сохранён.
+  git diff --check exit0, wheel собран, prompt включён в архив.
+- Отдельный live smoke с настоящим ключом/SDK и синтетическими crm_test данными:
+  успешная справка по сделке, затем чтение PDF/индекса и цитата предоплаты 50%
+  со Страницей1 и URL документа. В браузере sales получил тот же RAG-ответ,
+  проверены loading/подготовка/источники, переход из сделки, 320px без overflow,
+  console error/warn нет. Рабочая БД/реальные данные провайдеру в smoke не отправлялись.
+- Тестовые Vite/Uvicorn/Compose остановлены, tmpfs/seed/credentials удалены,
+  browser tab закрыт, viewport сброшен. Рабочие миграции не применялись:
+  перед использованием обновить зависимости Backend и выполнить upgrade head.
+  Backend lint/typecheck не настроены. OCR/embeddings и production SLA не добавлены.
+
+### Dashboard Frontend CRM-263—CRM-271
+
+- /dashboard и пункт навигации SessionGate. modules/dashboard: DashboardPage.jsx,
+  Charts.jsx, moneyGeometry.js; services/dashboard.js. Backend/схема не менялись.
+  API бизнес-определения по-прежнему SPEC §9.1 / API §11.3.
+- KPI/счета из summary, этапы из deals-by-stage, месяцы из revenue; только
+  admin/manager получает sales-by-users. Для sales личный scope и нет командного
+  блока/запроса. Валюты из каталога. Запросы/AbortSignal — общий API-client.
+- Период и валюта RHF/Zod применяются кнопкой, живут в URL, browser history
+  восстанавливает форму. Ошибочные URL не загружают агрегаты. Query keys содержат
+  actor id/role/фильтры. При смене периода старые запросы отменяются, старые числа
+  не подставляются. Loading/empty/error/retry и общий refresh; 401 очищает кэш.
+- Графики — горизонтальные полосы по валютам, собственные шкалы. Деньги остаются
+  строками, BigInt применяется только к геометрии столбца, в Number переводится
+  ограниченное отношение. Никаких межвалютных сумм/FX/Frontend бизнес-расчётов.
+  Подписи точные, есть keyboard-доступные details/таблицы. Таблицы прокручиваются
+  локально. Это browser smoke, не аудит WCAG/production performance.
+- Полный Frontend из frontend: `npm exec --yes --package=node@22 -- node node_modules/vitest/vitest.mjs run --reporter=dot --maxWorkers=4`:
+  **179 passed** (15 файлов), из них 20 Dashboard. Проверены роли/URL/валидность,
+  точные суммы/нулевые данные, loading/отмена старого запроса, per-block ошибки и
+  retry/403/401/cache, таблица, AbortSignal/credentials/no-store.
+- Backend Dashboard: `CRM_TEST_DATABASE_URL=postgresql+psycopg://crm_test:test-only-password@localhost:5434/crm_test backend/.venv/bin/python -m pytest backend/tests/test_dashboard_api.py -q`:
+  **62 passed**, 1 прежний Starlette warning. Полный Backend suite в этом
+  Frontend-блоке не повторялся; предыдущий полный запуск — 697 passed.
+- `npm run lint` — 0 warnings/errors; production build Vite через Node 22 успешен,
+  предупреждение о JS chunk >500kB сохранено. `git diff --check` — exit 0.
+- Browser: настоящие Vite/FastAPI + disposable PostgreSQL crm_test, данные взяты
+  из fixture test_dashboard_api. Для 2026-02-01 admin/manager: клиенты 3/2 новых,
+  активные 300.01 RUB; won 0.02 RUB и 500.00 USD; issued 66.66 EUR/55.55 RUB,
+  paid 0.03 RUB/55.55 USD. Sales: клиенты 2/1, активные 100.01 RUB, won 0.02 RUB,
+  issued/overdue 11.11 RUB, paid 0.03 RUB. Значения совпали с SQL-агрегатами и
+  ожидаемыми данными fixture; у sales нет чужих/USD/client-only записей.
+  Проверены EUR-фильтр, раскрытие таблицы, графики, logout/login трёх ролей,
+  320/768/1280px; document.scrollWidth=viewport, console error/warn нет.
+- Тестовая вкладка закрыта, viewport сброшен; серверы/Compose остановлены,
+  временные credentials/seed/tmpfs удалены. Рабочие БД и .env не менялись.
+
+### Dashboard CRM-250—CRM-262
+
+- Новый modules/dashboard: schemas.py, router.py → service.py → repository.py;
+  router подключён в app/api/v1/router.py. Реализованы summary/deals-by-stage/
+  sales-by-users/revenue/invoices. Frontend не менялся; начинается с CRM-263.
+- Владелец подтвердил определения в SPECIFICATION §9.1: issued — текущий issued,
+  paid — paid; события периода created_at/closed_at/issue_date/paid_at; архивные
+  сделки исключаются из воронки, счета сохраняются; sales — уникальные клиенты
+  собственных сделок. Полный технический контракт/нулевые значения — API §11.3.
+- Клиенты: неархивные, total за всё время, new в период; currency не фильтрует
+  клиентов. Sales EXISTS собственной неархивной сделки. Для всех сделочных
+  агрегатов архивные сделки исключены. Текущие owner/stage/amount, не исторический
+  срез. Sales-by-users только admin/manager. Остальные endpoints персональны для sales.
+- Период включительный в IANA timezone компании, без UTC fallback; до настройки
+  409/COMPANY_NOT_CONFIGURED. Опциональные границы, неизвестные query поля запрещены.
+  Суммы NUMERIC SUM отдельно по валютам, JSON-строки с 2 знаками; без общего итога/FX.
+- Каждому endpoint нужны 2 SQL запроса: настройки и aggregate statement snapshot.
+  Scope/период/валюта до GROUP BY; EXISTS клиентов не размножает их, invoice_items
+  и связи договоров не загружаются. summary объединяет все KPI в одном statement.
+  Между разными HTTP-запросами данные могут меняться; production p95 не измерялся.
+- Миграций/новых таблиц/индексов нет, head=0012. Кэш/фоновые процессы не добавлялись.
+- `CRM_TEST_DATABASE_URL=postgresql+psycopg://crm_test:test-only-password@localhost:5434/crm_test backend/.venv/bin/python -m pytest backend/tests/test_dashboard_api.py -q`:
+  **62 passed**, 1 прежний StarletteDeprecationWarning.
+- Та же команда с `backend/tests -q`: **697 passed**, 1 прежний warning, 91.45s.
+  Проверены точные суммы/превышение лимита одной сущности, все роли/disabled/401/403,
+  исключение чужих и client-only счетов у sales, уникальность клиентов, архивы,
+  смена owner, валидация/пустой результат, DST/границы суток/месяцы/события,
+  согласованность endpoints и постоянный бюджет read-only SQL без N+1.
+- `git diff --check` — exit 0. Backend lint/typecheck не настроены. Frontend,
+  сборка и браузер в этом Backend-блоке не запускались. Тестовый Compose остановлен,
+  его tmpfs удалён; dev/prod БД не затрагивались.
+
+### Предыдущий блок счетов
+
+
+- Backend invoices/workflow.py: блокировки, Decimal-пересчёт, numbering UPSERT,
+  snapshots, приватный PDF Document, audit и commit; переходы/overdue/history.
+  PDF отдаётся после проверки scope, без повторного рендера.
+- Settings router/service/repository/schemas и CompanySettings: admin GET/PATCH,
+  реквизиты, банк, валюта, IANA timezone и префикс; миграция 0012 добавляет поля
+  настроек и invoices.company_snapshot/cancel_reason. Старые миграции сохранены.
+- CRM-217 заменена эквивалентным ReportLab шаблоном (владелец разрешил альтернативы):
+  A4, встроенные Liberation Sans/Cyrillic, лицензия включена в wheel, длинные строки,
+  повторяемая шапка таблицы и многостраничность. Нативный браузер рендеру не нужен.
+- Frontend modules/invoices и services/invoices.js: список/URL-фильтры/пагинация,
+  RHF/Zod формы и позиции, server preview, создание из сделки/валюта, карточка,
+  подтверждённые финансовые действия, история, PDF Blob, договорные связи,
+  вкладка клиента; admin CompanyPage. Кэш привязан к сессии, AbortSignal/CSRF.
+- Полный Backend: `CRM_TEST_DATABASE_URL=postgresql+psycopg://crm_test:test-only-password@localhost:5434/crm_test backend/.venv/bin/python -m pytest backend/tests -q`:
+  **635 passed**, 1 прежний StarletteDeprecationWarning. Без этой переменной
+  PostgreSQL-тесты пропускаются (не считать такой запуск полной проверкой).
+- Полный Frontend из frontend: `npm exec --yes --package=node@22 -- node node_modules/vitest/vitest.mjs run --reporter=dot --maxWorkers=4`:
+  **159 passed**. Ограничение workers предотвращает конкуренцию CPU между suites;
+  сложному RHF/lookup сценарию дан timeout 15s. Assertions сохранены.
+  После ссылки скачивания в PDF-диалоге повторены 17 тестов экрана счетов.
+- `npm run lint`: 0 warnings/errors. Сборка Vite (Node 22) успешна;
+  остаётся предупреждение chunk >500kB (832.98kB, gzip 247.05kB).
+  `git diff --check` — exit 0. Backend lint/typecheck не настроены.
+- Миграции: полная цепочка на пустой БД, 0011→0012, downgrade/upgrade,
+  alembic check и сохранение draft проверены pytest. Конкурирующие issue и
+  paid/cancel проверены независимыми реальными PostgreSQL-транзакциями.
+- Wheel собран через `pip wheel --no-deps --wheel-dir /tmp/crm05-own-wheel ./backend`;
+  оба шрифта и LICENSE присутствуют в архиве.
+- Browser smoke: реальная изолированная crm_test, admin settings, создание из
+  EUR-сделки, 2.500 × 1234.56 = 3086.40, issue и нумерация, paid/cancel, пустая
+  причина не принимается, история, вкладка клиента, sales scope, paid-фильтр.
+  Скачанный PDF побайтно равен private object, кириллица/банк/суммы извлечены pypdf.
+  Poppler визуальная QA: обычный счёт и 9 страниц с длинными позициями.
+  На 320/768px document.scrollWidth равен viewport; console error/warn нет.
+- Ограничение просмотра: встроенный браузер не показал PDF iframe; загрузка
+  успешна. В диалоге есть явная ссылка скачивания и инструкция для браузера без
+  PDF viewer. Сами PDF проверены отдельно, просмотр зависит от браузерного viewer.
+- БД и файловая система не образуют ACID: компенсация при обычном rollback
+  удаляет новый файл. Неоднозначный COMMIT при потере соединения сохраняет PDF,
+  пишет invoice_commit_uncertain, повтор issue безопасен. Crash/ошибка удаления
+  могут оставить orphan; автоматической очистки нет. Сверять с метаданными БД.
+
+Далее — решения и результаты предыдущих блоков; указания «issue/PDF ещё впереди»
+в исторических описаниях заменены текущим срезом выше.
 
 ## 3. Отложенные задачи и зависимости
 
@@ -79,10 +254,10 @@ ID и отметки [ ] сохранены; порядок размещения
 
 | ID | Где и когда выполнить |
 |---|---|
-| CRM-071 | Этап 6, после CRM-160: документы, миграция, DTO, связи и scope CRM-149—CRM-151/158—160. Не дублировать уже реализованную общую выборку, если CRM-160 её покрывает. |
-| CRM-072 | Этап 7, после CRM-216: модели/миграции CRM-192—CRM-195, связи CRM-202—CRM-203 и scope сделки CRM-124. |
-| CRM-088 | Этап 6, до CRM-191; зависит от CRM-071 и CRM-149—CRM-151/158—160. Вкладка документов. |
-| CRM-089 | Этап 7, до CRM-249; зависит от CRM-072, CRM-192—CRM-195, CRM-202—CRM-203, CRM-124. Вкладка счетов. |
+| CRM-071 | Выполнена в текущем блоке через общую защищённую выборку CRM-160; отдельного дублирующего repository нет. |
+| CRM-072 | Выполнена с реальными Invoice и scope; клиентский список счетов доступен через API. |
+| CRM-088 | Выполнена в блоке CRM-177—CRM-191: реальный защищённый список документов клиента. |
+| CRM-089 | Выполнена: реальная вкладка счетов клиента с пагинацией/scope. |
 
 Ранее перенесённая CRM-102 завершена после появления модели/связей Deal.
 Проверяются все сделки, включая архивные; отказ STAGE_IN_USE содержит число.
@@ -106,7 +281,7 @@ CRM-090—CRM-092 завершены для всех доступных клие
 перенесённые вкладки и отсутствующие бизнес-модули в эту приёмку не входят.
 Текущие формы и карточка уже используют единый service и Query. Новые маршруты:
 /clients/new/company, /clients/new/individual, /clients/:clientId, /clients/:clientId/edit.
-В карточке доступны общая информация, контакты и сделки; вкладки будущих модулей
+В карточке доступны общая информация, контакты, сделки и документы; вкладки будущих модулей
 не подменены пустыми ответами. Технические правила форм/PATCH — ARCHITECTURE.md.
 Даты в карточке пока не показываются до источника timezone компании; поля времени
 и их UTC-хранение на Backend не менялись.
@@ -118,6 +293,13 @@ include_inactive=true и все изменения — только admin. POST 
 не редактируются PATCH; DELETE нет. Активация/деактивация сохраняет тип этапа.
 Миграция 0005 создаёт пять начальных строк автоматически; runtime CLI seed
 идемпотентен, не восстанавливает неполный справочник молча. Детали — API.md.
+
+В предыдущем блоке владелец подтвердил зависимый порядок: выполнить
+CRM-161—CRM-168, CRM-174/176, оставить CRM-169—CRM-173 и CRM-175 открытыми.
+CRM-169 требует CRM-192—CRM-195; CRM-170—CRM-173 также CRM-202—CRM-203 и invoice
+service/DTO/scope. CRM-175 — CRM-209 и CRM-217—CRM-227 (сохранение PDF — CRM-225).
+В текущем блоке зависимость счетов и CRM-169—CRM-173 уже реализованы.
+CRM-175 закрыта в новом блоке issue/PDF; API-заглушек нет.
 
 ## 4. Решения и причины
 
@@ -155,9 +337,9 @@ include_inactive=true и все изменения — только admin. POST 
 | Просрочка уже в день due_date: issued + due_date <= текущей даты + paid_at=NULL. | Финансового кода нет; исправлена формула в DATABASE.md. Источник бизнес-даты в timezone компании ещё определить. |
 | Каждую строку счёта округлять ROUND_HALF_UP до 2 знаков; total — сумма округлённых строк. | Уточнено в архитектуре; внедрить с тестами на этапе счетов. |
 | Банковские реквизиты — структурированный формат РФ. | Нет полей/миграции/UI; имена полей, валидацию и snapshot согласовать перед settings/PDF (CRM-223). |
-| Загруженный файл contract может быть черновиком без карточки contracts. | Исправлено прежнее жёсткое правило DATABASE.md; TTL, очистка и видимость черновика пока не определены. |
+| Загруженный файл contract может быть черновиком без карточки contracts. | Исправлено прежнее жёсткое правило DATABASE.md; Бессрочное хранение без автоматической очистки, обычный scope документа (решение 2026-11-29). |
 | Сброс пароля admin — временный пароль с обязательной сменой на следующем входе. | Не реализован: нет reset endpoint, флага обязательной смены или миграции. Назначить явную задачу перед реализацией; не считать это CRM-044. |
-| Для sales не вводить дополнительные permissions; импорт запрещён, документы без своей сделки недоступны; разрешённая валюта выбирается в своих сделках/черновиках. | Импорт/общие политики реализованы; Deal.currency и валютный справочник готовы. Scope и выбор поддерживаемой валюты подключены к API сделок; счета ещё впереди. |
+| Для sales не вводить дополнительные permissions; импорт запрещён, документы без своей сделки недоступны; разрешённая валюта выбирается в своих сделках/черновиках. | Импорт/общие политики реализованы; Deal.currency и валютный справочник готовы. Scope и выбор поддерживаемой валюты подключены к API сделок и черновиков счетов; issue/PDF ещё впереди. |
 
 Решения владельца для CRM-103—CRM-111:
 
@@ -212,7 +394,7 @@ include_inactive=true и все изменения — только admin. POST 
 Фактические девять прикладных таблиц плюс alembic_version перечислены в DATABASE.md.
 Не изменять применённые миграции, новые модели импортировать в migrations/env.py.
 
-## 6. Выполненные проверки
+## 6. Исторические проверки предыдущих блоков
 
 Проверки блока CRM-126—CRM-144/087 (+ зависимость CRM-070), 2026-11-29:
 
@@ -401,13 +583,154 @@ Arborist edgesOut; зависимости разрешены временным 
 После повторных проверок тестовая PostgreSQL остановлена и tmpfs удалён.
 Рабочие данные dev/prod в этой задаче не изменялись.
 
+Проверки CRM-146—CRM-160/071, 2026-11-29:
+
+- `CRM_TEST_DATABASE_URL=... backend/.venv/bin/python -m pytest backend/tests -q`:
+  **465 passed, 1 warning**, реальная отдельная PostgreSQL crm-tests.
+  Предупреждение Starlette/httpx прежнее; Backend lint/type checker не настроены.
+- Suite включает downgrade base/upgrade head, повтор upgrade, alembic check,
+  отдельно 0007 → 0008 с сохранением клиента и обратный переход; ограничения БД,
+  загрузку/скачивание/архивирование всех ролей, scope до пагинации, изменение
+  владельца, MIME/содержимое/size, traversal/symlink, ошибки storage/аудита/commit.
+- Три конкурентных сценария на независимых соединениях PostgreSQL:
+  смена клиента/архивирование сделки перед upload и upload перед сменой клиента.
+- `docker compose config -q`, `git diff --check` — exit 0. Frontend/браузер
+  не запускались: задача Backend, Frontend не менялся.
+- После проверки тестовый Compose остановлен, tmpfs удалён; dev/prod данные
+  не затрагивались. Новые локальные файлы тестов создавались в pytest tmp_path.
+
+Реализация CRM-146—CRM-160/071:
+
+- Модель/миграция 0008 с типами, FK clients/deals/users, CHECK, UNIQUE и индексами;
+  invoice_id первоначально UUID/UNIQUE без FK; FK добавлен позже миграцией 0010. System invoice
+  PDF ещё не реализован; карточки contracts добавлены следующим блоком CRM-162—CRM-168.
+  Ручной invoice upload запрещён.
+- DTO не раскрывает storage_key. SQL scope применяется до total/page и ко всем
+  чтениям/архивированию. Sales получает 404 для чужих/client-only документов;
+  upload без сделки запрещён. Владелец сделки определяет доступ после назначения.
+- Роли, доступ и ссылки перепроверяются под 43048 → 71093 → row locks.
+  Смена клиента сделки с документами запрещена. Реальные независимые PostgreSQL-
+  соединения проверяют гонки upload против смены клиента и archive сделки.
+- FileStorage Protocol + LocalStorage: случайный плоский UUID key, root 0700,
+  файл 0600, no-follow/exclusive/dir_fd, fsync. PDF парсится pypdf,
+  Office — bounded ZIP/CRC/XML через defusedxml. ASGI ограничивает multipart
+  с Content-Length и без него, файл проверяется отдельно по max size.
+- Upload/metadata/audit — один commit БД, новый файл компенсируется при ошибке.
+  При падении процесса/неоднозначном commit нужна сверка volume/БД; автоматической
+  очистки нет. Это ограничение двух независимых хранилищ, не общая ACID-транзакция.
+- CRM-148 выполнена выбором защищённого серверного volume; production deployment
+  и backup/restore не выполнялись. S3 adapter отсутствует, s3 конфигурация — 503.
+  Compose передаёт file settings и монтирует private_storage только Backend.
+- Подробные API, пределы, retention и схема backup — API.md/ARCHITECTURE.md.
+
+Реализация и проверки CRM-161—CRM-168/174/176:
+
+- Contract/миграция 0009: FK Document/Client/Deal/User, UNIQUE document_id,
+  nullable номер/даты, CHECK номера/периода, timestamps/archive и индексы.
+  Тип contract и контекст проверяются сервисом под существующими блокировками;
+  SQL trigger не добавлен. Номер/даты редактируются, файл/client/deal закреплены
+  при создании. DTO/API и ограничения — API.md/DATABASE.md.
+- GET/POST /contracts, GET/PATCH /contracts/{id}, клиентский/сделочный списки;
+  SQL scope через исходный Document → Deal до count/page. Изменение owner сделки
+  меняет доступ к карточке/файлу. Client-only доступен admin/manager.
+- Архивный контекст читается, но не редактируется. Архивирование Document не
+  меняет contract.archived_at; отдельного Contract archive endpoint нет.
+  Карточка и аудит фиксируются вместе; сбой не удаляет исходный документ/файл.
+- Поиск документов: буквальная подстрока title, тип, client/deal, включительные
+  UTC-даты created_at. Инъекция фильтров не расширяет scope.
+- Полный `CRM_TEST_DATABASE_URL=... backend/.venv/bin/python -m pytest backend/tests -q`:
+  **521 passed, 1 warning**. Старая Starlette/httpx deprecation не подавлена.
+  Backend lint/type checker не настроены, Frontend/браузер не запускались.
+- В suite проверены пустая схема/полный upgrade, 0008 → 0009 с сохранением
+  Document и обратный переход, повторный upgrade/Alembic check, FK/UNIQUE/CHECK,
+  все роли/CSRF/foreign scope, nullable/даты/no-op, rollback аудита и гонки:
+  два создания карточки одного файла и archive файла перед созданием карточки.
+- `docker compose config -q`, `git diff --check` — exit 0. По завершении тестовый
+  Compose остановлен, tmpfs удалён; рабочие dev/prod БД не изменялись.
+- CRM-176 покрывает существующие файлы/карточки; N:M и invoice PDF ещё не
+  реализованы в том блоке; N:M и их тесты добавлены текущим блоком. PDF ждёт CRM-175.
+
+Основа счетов и разблокировка связей, 2026-11-29:
+
+- Выполнены CRM-192—CRM-195, CRM-197—CRM-206, CRM-211/072 и CRM-169—CRM-173/228.
+  Модели Invoice/InvoiceItem/InvoiceSequence; миграция 0010 создаёт таблицы и FK
+  documents.invoice_id → invoices.id. 0011 создаёт ContractInvoiceLink с UNIQUE,
+  FK без каскадных удалений и индексами. Нумерация (CRM-196) ещё не реализована.
+- Доступны создание/чтение/PATCH черновиков, from-deal, общие/клиентские/сделочные
+  списки. Decimal, ROUND_HALF_UP на строке, сумма округлённых строк, local precision
+  40, строгий NUMERIC диапазон. Items заменяются только в draft; no-op сохраняет
+  UUID/аудит. Старый снимок позиций остаётся в audit. Налогов/FX/сумм разных валют нет.
+- Валюта ручного счёта из company_settings, счёта со сделкой — из сделки;
+  явная RUB/EUR/USD разрешена по scope. Изменение источника не меняет счёт.
+- Scope Invoice — JOIN Deal.owner_user_id, client-only только admin/manager.
+  Связь договора/счёта требует доступа к обеим сторонам и совпадения клиента.
+  Дочерний scope применяется до count/page независимо от доступа к родителю.
+  Link add/remove идемпотентны, удаляют только связь. Нельзя сменить клиента
+  связанного счёта или клиента сделки со счетами. Строгий non-draft PATCH guard
+  проверен для issued/paid/cancelled, подготовленных только тестовым SQL.
+- API не создаёт issued/paid/cancelled; поля модели не означают готовый workflow.
+  InvoiceSequence пока хранит данные, но не выдаёт номер. Снимки, issue, оплата,
+  отмена с причиной, просрочка и PDF — открытые задачи, CRM-175 также [ ].
+- Полный `CRM_TEST_DATABASE_URL=... backend/.venv/bin/python -m pytest backend/tests -q`:
+  **595 passed, 1 warning** на реальной отдельной PostgreSQL. Предупреждение
+  Starlette/httpx прежнее; Backend lint/type checker не настроены. Frontend не запускался.
+- Проверены пустая схема, 0009 → 0010 → 0011 и обратные переходы с сохранением
+  договоров, повтор upgrade и Alembic check, FK/UNIQUE/CHECK, Decimal/overflow/
+  rounding, все роли/CSRF/оба scope до count/page, сохранение файлов при unlink,
+  rollback invoices/items/links/audit. Независимые PostgreSQL соединения проверяют
+  add-link vs client change в обоих порядках и повторное создание одной связи.
+- `docker compose config -q`, `git diff --check` — exit 0. По завершении тестовый
+  Compose остановлен, tmpfs удалён; dev/prod данные не изменялись.
+
+Frontend документов CRM-177—CRM-191/088, 2026-11-29:
+
+- Новый modules/documents: DocumentsPage, UploadPage, DocumentDetailPage,
+  ContractDetailPage/ContractMetadataForm, ContractInvoices, ContextDocuments,
+  DocumentTable и shared. Services/documents.js использует общий request,
+  теперь поддерживающий FormData и blob. Routes/App, SessionGate nav, Lookup,
+  ClientDetailPage и DealDetailPage подключены к реальным endpoints.
+- Загрузка договора сохраняет Document до карточки, при ошибке повторяет только
+  карточку. CONTRACT_EXISTS восстанавливает переход к уже созданной записи.
+  Приватные object URL отзываются, download отменяется при unmount, результат
+  после смены сессии не скачивается. Файлы не имеют публичного URL.
+- RHF/Zod: номера/даты/client/deal/file и выбор счёта. PATCH реквизитов включает
+  только изменения/null; после своего сохранения меняет baseline. Временный refetch
+  сбой сохраняет черновик с ошибкой, 401/403/404 скрывают доступ. Финансы выводятся
+  строками, без Number/FX/Frontend-расчётов. Состояния loading/empty/error/retry/success.
+- Связанные счета с пагинацией, read-only диалогом позиций, выбором счёта клиента,
+  подтверждением unlink. Архивный контекст читается, link/редактирование скрыты,
+  unlink остаётся доступен по Backend-проверке. Фокус после успеха — заголовок.
+- Клиент tab=documents/documents_page; сделка — contract/commercial_offer выборки
+  с contracts_page/offers_page. Обратные ссылки и выбранный контекст загрузки сохранены.
+- Backend change: GET /contracts дополнен document_id, проверяет доступ к файлу,
+  SQL filter/scope до count/page. Схема/роли/миграции/бизнес-ТЗ не менялись.
+- Frontend: **139 passed** в 12 файлах Vitest/RTL, финальный прогон Node 22;
+  lint/build exit 0. Осталось обычное предупреждение Vite ~796 kB/~239 kB gzip.
+- Backend: **596 passed, 1 warning** на отдельной PostgreSQL crm-tests; прежняя
+  Starlette/httpx deprecation. В suite включены миграции и concurrency предыдущих
+  модулей, новый позитивный/негативный document_id scope. Backend lint/type checker
+  не настроены. Команды — README/приведённый выше воспроизводимый test workflow.
+- Браузер с настоящими Vite/FastAPI/disposable crm_test: manager загрузил PDF
+  предложения и договора через chooser, создал карточку, скачал файл; download
+  побайтно совпал с исходником. Клиентская вкладка/разделы сделки показывают записи.
+  Link/view/unlink проверены; БД подтвердила 1 created/1 removed аудит, Invoice,
+  Contract и файлы сохранены. Admin создал client-only предложение; sales не видит
+  его в списке и получает 404 по прямой ссылке. В консоли финальной проверки нет
+  React errors/warnings. Это browser smoke, не полный E2E или сертификация WCAG.
+- Проверены viewport 320/390/768 px: таблицы прокручиваются локально, scrollWidth
+  страницы равен innerWidth. Временный viewport override сброшен, тестовая вкладка
+  закрыта. Тестовые серверы/Compose остановлены, tmpfs и файлы smoke удалены,
+  включая созданный тестом download. Dev/prod данные не затрагивались.
+- `git diff --check` — exit 0. CRM-145, CRM-175 и полный Frontend счетов вне блока.
+
 ## 7. Оставшиеся вопросы и технический долг
 
 Подтверждённые ограничения:
 
 - API.md и DATABASE.md содержат целевые модули наряду с реализованными; наличие
   строки в таблице документа не означает готовый endpoint или SQL-таблицу.
-- Frontend интегрирован с клиентами, контактами, auth и сделками; документы/счета впереди.
+- Frontend интегрирован с клиентами, контактами, auth, сделками, документами и договорами;
+  полный UI счетов реализован в CRM-207—CRM-249/089.
   Vitest/RTL настроены, Playwright E2E-стека нет. Русский lang и динамические title установлены,
   шаблонный favicon отключён. Таблица имеет горизонтальную прокрутку на узком экране.
 - Rate limiter локален одному процессу; для multi-worker нужен общий предел.
@@ -416,7 +739,7 @@ Arborist edgesOut; зависимости разрешены временным 
   не содержит migrations/alembic.ini. Production/backup/monitoring — задачи этапа 10.
 - Зависимости Python заданы диапазонами без lock-файла; воспроизводимость разрешения
   версий ограничена. Frontend package-lock.json отслеживается.
-- Settings содержит будущие storage/timezone поля; валюта сделки уже читается
+- Settings приложения содержит будущие storage поля; company timezone реализована, валюта сделки уже читается
   из минимальной company_settings, DEFAULT_CURRENCY env не применяется к ней.
   Не все .env.example поля передаются
   Backend через Compose; перед использованием сверить явный environment mapping.
@@ -431,25 +754,19 @@ Arborist edgesOut; зависимости разрешены временным 
 - CSV безопасно экранирует формулоподобные значения апострофом; он остаётся при
   повторном импорте. Для сохранения текста использовать XLSX. Лимиты и отличия
   импорта от backup описаны в API.md; preview-отчёт может быть HTTP 200 без записи.
-- Нет автоматической очистки истёкших сессий, истории аудита или незавершённых
-  будущих загрузок. Не добавлять фоновые процессы без задачи.
+- Нет автоматической очистки истёкших сессий и истории аудита. Файлы документов
+  сохраняются бессрочно по решению владельца; фоновой очистки нет.
 
 Существенные вопросы до соответствующего бизнес-модуля:
 
-- Полные company_settings и начальная IANA timezone ещё не реализованы.
-  Минимальные настройки валюты и RUB/EUR/USD готовы; расширение набора требует
-  новой миграции CHECK; выбор валюты в API сделок готов, счета ещё впереди.
+- Company settings и IANA timezone реализованы; начальные реквизиты заполняет admin.
+  RUB/EUR/USD готовы; расширение набора требует
+  новой миграции CHECK. Выбор валюты в API сделок и черновиков счетов готов.
 - CRM-112—CRM-125 реализуют серверные проверки и workflow сделок. В будущих
   связанных списках/файлах/счетах сохранить SQL scope до count/page и атомарность
   аудита. Для мутаций сделок соблюдать порядок 43048 → 71093 → row locks.
-  Комментарии, документы/счета сделки ещё не реализованы. Frontend сделок готов
+  Документы и черновики счетов сделки реализованы; комментарии ещё впереди. Frontend сделок готов
   в пределах CRM-126—CRM-144; общая приёмка CRM-145 впереди.
-- Для CRM-214/246 нужен контракт причины отмены счёта и место её хранения:
-  в логической invoices сейчас нет cancel_reason.
-- До счетов определить допустимые переходы draft/issued/paid/cancelled,
-  идемпотентность issue/mark-paid, границу дня просрочки, snapshot реквизитов
-  компании (не только клиента) и компенсацию записи файла при rollback БД.
-  БД и local/S3 не образуют одну ACID-транзакцию.
 - Системные конечные этапы должны быть единственными и среди неактивных;
   реализованы DealStage/миграция 0005 и unique partial indexes без is_active.
 - Юрисдикция и юридическая значимость PDF не проверены; налоги по-прежнему вне MVP.

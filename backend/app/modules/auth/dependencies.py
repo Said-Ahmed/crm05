@@ -19,6 +19,7 @@ def require_roles(*roles: Role):
     def dependency(user=Depends(current_user)):
         check_roles(user, *roles)
         return user
+
     return dependency
 
 

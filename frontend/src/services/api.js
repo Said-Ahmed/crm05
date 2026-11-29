@@ -9,19 +9,27 @@ export class ApiError extends Error {
   }
 }
 
-export async function request(path, { signal, method = 'GET', body, headers = {} } = {}) {
+export async function request(path, { signal, method = 'GET', body, headers = {}, responseType = 'json' } = {}) {
+  const multipart = body instanceof FormData
   let response
   try {
     response = await fetch(`${baseUrl}${path}`, {
       method, signal, credentials: 'include', cache: 'no-store',
-      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...headers },
-      ...(body ? { body: JSON.stringify(body) } : {}),
+      headers: { ...(body && !multipart ? { 'Content-Type': 'application/json' } : {}), ...headers },
+      ...(body ? { body: multipart ? body : JSON.stringify(body) } : {}),
     })
   } catch (error) {
     if (error.name === 'AbortError') throw error
     throw new ApiError(0, 'Не удалось связаться с сервером. Проверьте подключение.')
   }
   if (response.status === 204) return null
+  if (response.ok && responseType === 'blob') {
+    if (!['application/pdf', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'].includes(response.headers.get('content-type')?.split(';')[0])) {
+      throw new ApiError(response.status, 'Сервер вернул неожиданный формат файла.')
+    }
+    return response.blob()
+  }
   if (!response.headers.get('content-type')?.includes('application/json')) {
     throw new ApiError(response.status, 'Сервер вернул неожиданный ответ.')
   }

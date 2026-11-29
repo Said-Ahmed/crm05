@@ -1,4 +1,5 @@
 """Central supported ISO 4217 subset. Extend together with a new DB migration."""
+
 from dataclasses import dataclass
 from typing import Annotated
 from pydantic import AfterValidator
