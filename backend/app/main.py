@@ -19,6 +19,7 @@ def create_app() -> FastAPI:
             {"name": "clients", "description": "Общий каталог клиентов"},
             {"name": "contacts", "description": "Контактные лица клиентов"},
             {"name": "deal-stages", "description": "Этапы сделок и настройки воронки"},
+            {"name": "deals", "description": "Сделки и история этапов"},
             {"name": "currencies", "description": "Поддерживаемые валюты"},
         ],
     )

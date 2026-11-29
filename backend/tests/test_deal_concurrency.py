@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import DomainError
 from app.modules.audit.models import AuditLog
 from app.modules.clients.models import Client
-from app.modules.deals.models import Deal, DealStage
+from app.modules.deals.models import Deal, DealStage, DealStageHistory
 from app.modules.deals.stage_service import set_active
 from app.modules.users.models import User
 
@@ -29,6 +29,7 @@ def committed_deal_data(db_engine):
         yield ids
     finally:
         with Session(db_engine) as db:
+            db.execute(delete(DealStageHistory).where(DealStageHistory.deal_id.in_(select(Deal.id).where(Deal.created_by == ids['actor']))))
             db.execute(delete(Deal).where(Deal.created_by == ids['actor']))
             db.execute(delete(AuditLog).where(AuditLog.user_id == ids['actor']))
             db.execute(delete(Client).where(Client.id == ids['client']))

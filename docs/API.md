@@ -4,8 +4,8 @@
 **Формат:** JSON, кроме загрузки/скачивания файлов  
 **Документация:** OpenAPI/Swagger генерируется FastAPI
 
-Статус реализации на 2026-11-29: подключены health, auth, users, clients, contacts, deal-stages, currencies.
-API настроек компании, сделки, пользовательские документы/договоры, счета,
+Статус реализации на 2026-11-29: подключены health, auth, users, clients, contacts, deal-stages, currencies, deals и stage-history.
+API настроек компании, пользовательские документы/договоры, счета,
 Dashboard, GET /audit-logs и reset-password ещё не реализованы.
 Таблицы будущих endpoint ниже описывают целевой контракт, а не наличие маршрутов.
 Текущий срез и согласованные нерешённые вопросы: [HANDOFF.md](HANDOFF.md).
@@ -386,8 +386,8 @@ CRM-102 выполнена после модели сделки: деактив�
 
 CRM-103—CRM-111 реализуют модель/миграцию, связи, Decimal и валютную валидацию,
 DealResponse (сумма — десятичная строка; timestamps с поясом; archived_at).
-HTTP-маршруты сделок ниже пока не подключены: создание — CRM-112, чтение и scope
-— следующие задачи. closed_at/lost_reason существуют как поля, без workflow закрытия.
+CRM-112—CRM-125 подключают создание/чтение/PATCH/archive/stage/stage-history.
+Документы/договоры/счета/комментарии сделки из таблицы ниже пока не реализованы.
 
 | Метод | Endpoint | Назначение |
 |---|---|---|
@@ -425,6 +425,74 @@ HTTP-маршруты сделок ниже пока не подключены: 
 ```
 
 Если `currency` не передана, Backend использует `company_settings.default_currency`, первоначально RUB.
+
+### Реализованный контракт CRM-112—CRM-125
+
+Все маршруты требуют активную cookie-сессию; изменения — X-CSRF-Token.
+Admin/manager видят и редактируют все сделки, sales — только собственные.
+Для карточки, PATCH, stage и истории чужой записи sales получает такой же
+404/NOT_FOUND, как для отсутствующей. SQL scope применяется до count/page;
+фильтр чужого owner_user_id возвращает пустой список. Архивирование и повторное
+открытие закрытой сделки доступны только admin/manager (решение владельца).
+
+POST /deals возвращает 201/DealResponse. Обязательны title (1–250, trim),
+client_id. По умолчанию owner_user_id — текущий пользователь, stage_id — new,
+amount — "0.00", currency — настройка БД. Явный null для owner/stage/currency
+запрещён; contact_id/expected_close_date/description nullable.
+Admin/manager могут выбрать любого активного ответственного; sales при создании
+может указать только себя, при PATCH поле owner_user_id ему запрещено.
+Клиент/контакт должны существовать и быть неархивными, контакт — принадлежать
+выбранному клиенту, ответственный — быть активным, этап — активным.
+Создание сразу на won/lost устанавливает closed_at; lost требует lost_reason.
+Непустая lost_reason на другом этапе запрещена.
+
+PATCH /deals/{id} возвращает 200/DealResponse. Допускаются title, client_id,
+contact_id, owner_user_id, amount, currency, expected_close_date, description.
+Пропуск сохраняет значение; null очищает только nullable-поля. При смене клиента
+проверяется и сохранённый контакт: его нужно явно очистить/заменить, если он
+не относится к новому клиенту. Серверные поля id/created_by/timestamps/archived_at,
+stage_id, closed_at, lost_reason и неизвестные поля запрещены (422).
+Архивную сделку нельзя редактировать/перемещать (409/DEAL_ARCHIVED), но карточка,
+список и история доступны по обычному scope. Список включает архивные записи.
+Повторный PATCH без изменений не создаёт аудит.
+
+PATCH /deals/{id}/stage принимает {"stage_id":"UUID","lost_reason":"Причина"}.
+При переходе на lost причина обязательна после trim, closed_at ставится сервером;
+на won closed_at ставится без причины; на обычный этап closed_at/lost_reason
+очищаются. Возврат с terminal на обычный этап — только admin/manager.
+Повторный тот же этап — no-op: closed_at, история и аудит сохраняются; сменить
+причину без перехода нельзя (409/STAGE_UNCHANGED). Повторное открытие — отдельный
+вызов /stage, обычный PATCH его не допускает. Каждый реальный переход и создание
+сделки добавляют историю (при создании previous_stage_id=null) и аудит атомарно.
+История до миграции 0007 не выдумывается: существующие сделки сохраняются без
+ретроспективных строк.
+
+POST /deals/{id}/archive — admin/manager, 200/DealResponse с archived_at UTC;
+повтор сохраняет дату и не создаёт новый аудит. DELETE и восстановление из архива
+не реализованы. Архивирование не меняет этап/closed_at и не удаляет историю.
+
+GET /deals и GET /deals/{id}/stage-history возвращают items/total/page/page_size,
+page>=1, page_size 1–100 и не выше MAX_PAGE_SIZE. История: id, deal_id,
+previous_stage_id, new_stage_id, changed_by, reason, changed_at; порядок
+changed_at ASC/id ASC; API изменения/удаления истории нет.
+Список: q — буквальная подстрока title без учёта регистра (%/_ экранируются),
+UUID-фильтры client_id/owner_user_id/stage_id, currency из RUB/EUR/USD;
+date_from/date_to — включительные UTC-даты created_at, без подстановки timezone
+компании. amount_min/amount_max — включительные Decimal-границы NUMERIC(15,2).
+Обе нижние границы должны быть <= верхних, иначе 422/VALIDATION_ERROR.
+sort_by: created_at/updated_at/title/amount/currency/expected_close_date;
+sort_order asc/desc, по умолчанию created_at DESC; id ASC разрешает равенства,
+NULL сортируются последними. Суммы разных валют не агрегируются и не конвертируются.
+
+Ошибки: 401 — нет действующей сессии; 403/FORBIDDEN — запрет роли/назначения/
+повторного открытия; 403/CSRF_FAILED — CSRF/Origin; 404/NOT_FOUND — неизвестные
+ссылки/запись или чужая сделка; 409/OWNER_INACTIVE, CLIENT_ARCHIVED,
+CONTACT_ARCHIVED, CONTACT_CLIENT_MISMATCH, STAGE_INACTIVE, DEAL_ARCHIVED —
+неподходящие связи/состояние; 422/LOST_REASON_REQUIRED, LOST_REASON_NOT_ALLOWED —
+причина проигрыша; остальные ошибки схемы/фильтров — 422/VALIDATION_ERROR.
+Деньги в ответах — десятичные строки. Float/bool/NaN/Infinity/отрицательные суммы,
+переполнение и лишние дробные знаки входных денег отклоняются.
+
 
 ## 8. Документы
 

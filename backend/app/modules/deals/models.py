@@ -75,3 +75,14 @@ class Deal(UUIDMixin, TimestampMixin, ArchiveMixin, Base):
 
 
 Index("ix_deals_created_at", Deal.created_at)
+
+
+class DealStageHistory(UUIDMixin, Base):
+    __tablename__ = "deal_stage_history"
+    __table_args__ = (Index("ix_deal_stage_history_deal_changed", "deal_id", "changed_at", "id"),)
+    deal_id: Mapped[UUID] = mapped_column(ForeignKey("deals.id"))
+    previous_stage_id: Mapped[UUID | None] = mapped_column(ForeignKey("deal_stages.id"))
+    new_stage_id: Mapped[UUID] = mapped_column(ForeignKey("deal_stages.id"))
+    changed_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    reason: Mapped[str | None] = mapped_column(Text)
+    changed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=text("now()"))
