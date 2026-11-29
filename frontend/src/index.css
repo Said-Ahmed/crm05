@@ -12,3 +12,22 @@ h1,
 p {
   margin: 0;
 }
+
+
+.skip-link {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 1500;
+  padding: 12px 16px;
+  background: #fff;
+  color: #172033;
+  border: 2px solid #245b66;
+  transform: translateY(-200%);
+}
+.skip-link:focus { transform: translateY(0); }
+a:focus-visible, button:focus-visible, [tabindex="0"]:focus-visible,
+#main-content:focus-visible, h1:focus-visible {
+  outline: 3px solid #245b66;
+  outline-offset: 3px;
+}

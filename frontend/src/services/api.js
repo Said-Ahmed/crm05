@@ -32,7 +32,10 @@ export async function request(path, { signal, method = 'GET', body, headers = {}
     if (error.name === 'AbortError') throw error
     throw new ApiError(response.status, 'Сервер вернул некорректный JSON.')
   }
-  if (!response.ok) throw new ApiError(response.status, data.error?.message || 'Не удалось выполнить запрос.', data.error?.code, data.error?.details)
+  if (!data || typeof data !== 'object') throw new ApiError(response.status, 'Сервер вернул неожиданный ответ.')
+  if (!response.ok) throw new ApiError(response.status,
+    typeof data.error?.message === 'string' ? data.error.message : 'Не удалось выполнить запрос.',
+    data.error?.code, Array.isArray(data.error?.details) ? data.error.details : [])
   return data
 }
 

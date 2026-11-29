@@ -1,20 +1,24 @@
+import { useEffect } from 'react'
 import { Link as RouterLink, useLocation, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
-import { Alert, Box, Button, Chip, CircularProgress, Container, Link, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TableSortLabel, TextField, Typography } from '@mui/material'
+import { Box, Button, Chip, Container, Link, MenuItem, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TableSortLabel, TextField, Typography } from '@mui/material'
 import { useSessionError } from '../auth/useSessionError.js'
+import { PageHeading } from '../../components/PageHeading.jsx'
+import { RequestState } from './RequestState.jsx'
 import { listClients } from '../../services/clients.js'
 import { clientStatuses, clientTypes, readListParams, serializeListParams, sortFields } from './listParams.js'
 
 const searchSchema = z.object({ q: z.string().trim().max(320, 'Не более 320 символов') })
 const columns = [['display_name', 'Клиент'], ['client_type', 'Тип'], ['status', 'Статус'], ['phone', 'Телефон'], ['email', 'Email'], ['tax_id', 'Налоговый номер'], ['city', 'Город']]
 
-function SearchForm({ value, onSearch }) {
-  const { register, handleSubmit, formState: { errors } } = useForm({ defaultValues: { q: value }, resolver: zodResolver(searchSchema) })
+function SearchForm({ value, revision, onSearch }) {
+  const { register, handleSubmit, reset, formState: { errors } } = useForm({ defaultValues: { q: value }, resolver: zodResolver(searchSchema) })
+  useEffect(() => { reset({ q: value }) }, [value, revision, reset])
   return <Stack component="form" direction={{ xs: 'column', sm: 'row' }} spacing={1} onSubmit={handleSubmit(({ q }) => onSearch(q))} noValidate>
-    <TextField label="Поиск клиентов" placeholder="Название, имя, телефон, email или налоговый номер" fullWidth size="small"
+    <TextField label="Поиск клиентов" placeholder="Название, имя, телефон, email или налоговый номер" fullWidth size="small" sx={{ minWidth: 0 }}
       {...register('q')} error={!!errors.q} helperText={errors.q?.message} />
     <Button type="submit" variant="contained">Найти</Button>
   </Stack>
@@ -30,16 +34,16 @@ export function ClientsPage() {
   const sort = (field) => update({ sort_by: field, sort_order: params.sort_by === field && params.sort_order === 'asc' ? 'desc' : 'asc' })
   const data = query.data
   const pageCount = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1
-  return <Container maxWidth="xl" component="main" sx={{ py: { xs: 3, md: 5 } }}>
+  return <Container maxWidth="xl" component="main" id="main-content" tabIndex={-1} sx={{ py: { xs: 3, md: 5 } }}>
     <Typography variant="overline" color="text.secondary">Клиентская база</Typography>
-    <Typography variant="h4" component="h1" sx={{ mb: 1, fontWeight: 700 }}>Клиенты</Typography>
+    <PageHeading sx={{ mb: 1, fontWeight: 700 }}>Клиенты</PageHeading>
     <Typography color="text.secondary" sx={{ mb: 3 }}>Компании и физические лица · Общий справочник отдела продаж</Typography>
     <Stack direction="row" sx={{ gap: 1, mb: 2, flexWrap: 'wrap' }}>
       <Button component={RouterLink} to="/clients/new/company" state={{ listUrl: location.pathname + location.search }} variant="contained">Добавить компанию</Button>
       <Button component={RouterLink} to="/clients/new/individual" state={{ listUrl: location.pathname + location.search }} variant="outlined">Добавить физическое лицо</Button>
     </Stack>
     <Paper variant="outlined" sx={{ p: 2, mb: 2 }}>
-      <SearchForm key={location.key} value={params.q} onSearch={(q) => update({ q })} />
+      <SearchForm revision={location.key} value={params.q} onSearch={(q) => update({ q })} />
       <Stack direction="row" sx={{ mt: 2, flexWrap: 'wrap', gap: 2 }}>
         <TextField select size="small" label="Тип клиента" value={params.client_type} onChange={(e) => update({ client_type: e.target.value })} sx={{ minWidth: 180 }}>
           <MenuItem value="">Все типы</MenuItem>
@@ -61,13 +65,12 @@ export function ClientsPage() {
         <Button onClick={() => setSearch({})}>Сбросить</Button>
       </Stack>
     </Paper>
-    {query.isPending && <Box role="status" sx={{ p: 5, textAlign: 'center' }}><CircularProgress aria-label="Загрузка клиентов" /></Box>}
-    {query.isError && query.error.status !== 401 && <Alert severity="error" action={<Button onClick={() => query.refetch()}>Повторить</Button>}>{query.error.status === 403 ? 'Нет доступа к списку клиентов.' : query.error.message}</Alert>}
+    <RequestState query={query} label="Загрузка клиентов" forbiddenMessage="Нет доступа к списку клиентов." />
     {!query.isError && data && <Paper variant="outlined">
       <Box sx={{ p: 2 }} role="status"><Typography sx={{ fontWeight: 600 }}>Найдено: {data.total}</Typography></Box>
-      <TableContainer>
+      <TableContainer tabIndex={0} role="region" aria-label="Прокрутка списка клиентов">
         <Table aria-label="Список клиентов" sx={{ minWidth: 900 }}>
-          <TableHead><TableRow>{columns.map(([field, label]) => <TableCell key={field} sortDirection={params.sort_by === field ? params.sort_order : false}>
+          <TableHead><TableRow>{columns.map(([field, label]) => <TableCell key={field} scope="col" sortDirection={params.sort_by === field ? params.sort_order : false}>
             <TableSortLabel active={params.sort_by === field} direction={params.sort_by === field ? params.sort_order : 'asc'}
               onClick={() => sort(field)}>{label}</TableSortLabel>
           </TableCell>)}</TableRow></TableHead>
@@ -83,7 +86,7 @@ export function ClientsPage() {
         <Typography>{data.total ? 'На этой странице клиентов нет.' : 'Клиенты не найдены.'}</Typography>
         {data.total > 0 && <Button onClick={() => update({ page: 1 })}>На первую страницу</Button>}
       </Box>}
-      <Stack direction="row" sx={{ flexWrap: 'wrap', alignItems: 'center', gap: 2, p: 2, borderTop: '1px solid', borderColor: 'divider' }}>
+      <Stack component="nav" aria-label="Страницы клиентов" direction="row" sx={{ flexWrap: 'wrap', alignItems: 'center', gap: 2, p: 2, borderTop: '1px solid', borderColor: 'divider' }}>
         <Typography variant="body2" sx={{ flexGrow: 1 }}>Страница {params.page} из {pageCount}</Typography>
         <Button disabled={params.page <= 1 || query.isFetching} onClick={() => update({ page: params.page - 1 })}>Предыдущая</Button>
         <Button disabled={params.page >= pageCount || query.isFetching} onClick={() => update({ page: params.page + 1 })}>Следующая</Button>
